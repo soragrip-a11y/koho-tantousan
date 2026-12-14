@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>スマホフリップ</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="スマホフリップ">
+<meta name="theme-color" content="#111111">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+/* 見た目は仮。仕組みの確認用（デザインは後で作り直す） */
+:root{--bg:#111;--fg:#f2f2f2;--sub:#9a9a9a;--line:#3a3a3a;--on:#ffd23f;--warn:#ff7a59;color-scheme:dark}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden}
+body{position:fixed;inset:0;background:var(--bg);color:var(--fg);font-family:"Hiragino Sans","Noto Sans JP",sans-serif;line-height:1.5;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none;overscroll-behavior:none}
+.pad{position:fixed;width:84px;height:104px;border:2px solid var(--line);border-radius:42px 42px 34px 34px;z-index:2}
+.pad.side{width:64px;height:96px;border-radius:32px}
+.pad.on{border-color:var(--on);background:rgba(255,210,63,.18)}
+.pad.target{border-color:var(--on);border-style:dashed}
+.p0,.p1,.p2{top:calc(env(safe-area-inset-top,0px) + 54px)}
+.p4,.p5,.p6{bottom:calc(env(safe-area-inset-bottom,0px) + 44px);transform:rotate(180deg)}
+.p0,.p6{left:14px}.p2,.p4{right:14px}
+.p1,.p5{left:calc(50% - 42px)}
+.p3{right:8px;top:calc(50% - 48px)}.p7{left:8px;top:calc(50% - 48px)}
+#center{position:fixed;left:80px;right:80px;top:calc(env(safe-area-inset-top,0px) + 172px);bottom:calc(env(safe-area-inset-bottom,0px) + 162px);
+  display:flex;flex-direction:column;gap:6px;overflow:hidden;font-size:13px;z-index:1}
+body.flying #center{visibility:hidden}
+body.flying .pad{opacity:.35}
+#who{color:var(--sub);font-size:12px}
+#state{color:var(--on);font-weight:700;min-height:1.5em}
+#state.err{color:var(--warn)}
+#name{font-size:21px;font-weight:800;line-height:1.25;overflow-wrap:anywhere}
+#tier{color:var(--on);font-weight:700;font-size:12px;min-height:1.2em}
+#judges{display:flex;gap:6px;flex-wrap:wrap;font-size:12px}
+#judges span{border:1px solid var(--line);border-radius:4px;padding:1px 6px}
+#score{font-size:30px;font-weight:800;color:var(--on);font-variant-numeric:tabular-nums;line-height:1.1}
+#stats,#flags,#battle{font-size:11px;color:var(--sub)}
+#flags{color:var(--warn)}
+.btns{display:flex;flex-direction:column;gap:6px;margin-top:auto}
+button,a.btn{font:inherit;font-weight:700;font-size:13px;color:var(--bg);background:var(--on);border:0;border-radius:6px;padding:9px 8px;text-align:center;text-decoration:none;display:block;width:100%;touch-action:manipulation}
+button.ghost{background:transparent;color:var(--fg);border:1px solid var(--line);font-weight:600;font-size:12px;padding:6px}
+.row{display:flex;gap:6px}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:10;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:28px 24px;font-size:15px;overflow:auto;touch-action:pan-y}
+.overlay h2{margin:0;font-size:20px}
+.overlay ol{margin:0;padding-left:1.3em}
+.overlay .warn{border-left:4px solid var(--warn);padding-left:10px;font-size:13px;color:#ddd}
+.big{font-size:40px;font-weight:800;color:var(--on)}
+#debug{position:fixed;inset:0;background:var(--bg);z-index:11;padding:calc(env(safe-area-inset-top,0px) + 16px) 16px 24px;overflow:auto;font-size:13px;touch-action:pan-y;display:flex;flex-direction:column;gap:10px}
+#debug label{display:flex;justify-content:space-between;align-items:center;gap:10px}
+#debug input,#debug select{font:inherit;background:#000;color:var(--fg);border:1px solid var(--line);border-radius:4px;padding:6px;width:110px}
+#debug select{width:100%}
+pre{white-space:pre-wrap;color:var(--sub);font-size:11px;margin:0;font-family:ui-monospace,Menlo,monospace}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="pad p0" data-pad="0"></div><div class="pad p1" data-pad="1"></div><div class="pad p2" data-pad="2"></div>
+<div class="pad side p3" data-pad="3"></div>
+<div class="pad p4" data-pad="4"></div><div class="pad p5" data-pad="5"></div><div class="pad p6" data-pad="6"></div>
+<div class="pad side p7" data-pad="7"></div>
+
+<main id="center">
+  <div id="who"></div>
+  <div id="state">指マークに親指を置く</div>
+  <div id="name"></div>
+  <div id="tier"></div>
+  <div id="judges"></div>
+  <div id="score"></div>
+  <div id="stats"></div>
+  <div id="flags"></div>
+  <div id="battle"></div>
+  <div class="btns">
+    <a id="xBtn" class="btn" target="_blank" rel="noopener" hidden>Xに投稿</a>
+    <button id="acceptBtn" type="button" hidden>対戦を受ける</button>
+    <button id="vsBtn" type="button">対戦を申し込む（3投）</button>
+    <div class="row">
+      <button id="soundBtn" class="ghost" type="button">音：オン</button>
+      <button id="debugBtn" class="ghost" type="button">調整</button>
+    </div>
+  </div>
+</main>
+
+<section id="intro" class="overlay" hidden>
+  <h2>スマホフリップ</h2>
+  <ol>
+    <li>指マークに親指を置く</li>
+    <li>投げると同時に指を離す</li>
+    <li>同じ指マークを押さえてキャッチ</li>
+  </ol>
+  <p class="warn">布団やベッドの上で、低い位置から。人や物の近く、高い場所や水辺ではやらないでください。落下による破損・けがの責任は負えません。</p>
+  <button id="introBtn" type="button">わかった</button>
+</section>
+
+<section id="battleEnd" class="overlay" hidden>
+  <h2 id="beTitle"></h2>
+  <div id="beTotal" class="big"></div>
+  <div id="beDetail"></div>
+  <a id="beX" class="btn" target="_blank" rel="noopener">Xに投稿して対戦を申し込む</a>
+  <button id="beCopy" class="ghost" type="button">対戦URLをコピー</button>
+  <button id="beClose" class="ghost" type="button">閉じる</button>
+</section>
+
+<section id="debug" hidden>
+  <button id="debugClose" type="button">閉じる</button>
+  <select id="axisMap" aria-label="軸の割り当て">
+    <option value="xyz">軸の割り当て A（alpha=横軸 / beta=縦軸 / gamma=画面軸）</option>
+    <option value="zxy">軸の割り当て B（alpha=画面軸 / beta=横軸 / gamma=縦軸）</option>
+  </select>
+  <label for="c_startRate">開始の回転速度（度/秒）<input id="c_startRate" type="number" inputmode="numeric"></label>
+  <label for="c_catchAfterMs">キャッチの猶予（ミリ秒）<input id="c_catchAfterMs" type="number" inputmode="numeric"></label>
+  <label for="c_pureMax">ピュアの軸ブレ上限<input id="c_pureMax" type="number" inputmode="decimal" step="0.01"></label>
+  <label for="c_cleanMax">クリーンの軸ブレ上限<input id="c_cleanMax" type="number" inputmode="decimal" step="0.01"></label>
+  <button id="demoBtn" class="ghost" type="button">見本の投げを判定する（センサーなし）</button>
+  <button id="logBtn" class="ghost" type="button">計測ログをコピー（直近10投）</button>
+  <pre id="raw">生データ：未取得</pre>
+  <pre id="last"></pre>
+</section>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
