@@ -34,6 +34,8 @@ body.flying .pad{opacity:.35}
 #who{color:var(--sub);font-size:12px}
 #state{color:var(--on);font-weight:700;min-height:1.5em}
 #state.err{color:var(--warn)}
+#faceCv{width:100%;max-width:230px;aspect-ratio:1;display:block;border-radius:8px;align-self:center}
+#name,#tier,#score{display:none}
 #name{font-size:21px;font-weight:800;line-height:1.25;overflow-wrap:anywhere}
 #tier{color:var(--on);font-weight:700;font-size:12px;min-height:1.2em}
 #judges{display:flex;gap:6px;flex-wrap:wrap;font-size:12px}
@@ -67,6 +69,7 @@ pre{white-space:pre-wrap;color:var(--sub);font-size:11px;margin:0;font-family:ui
 <main id="center">
   <div id="who"></div>
   <div id="state">指マークに親指を置く</div>
+  <canvas id="faceCv"></canvas>
   <div id="name"></div>
   <div id="tier"></div>
   <div id="judges"></div>
@@ -75,7 +78,7 @@ pre{white-space:pre-wrap;color:var(--sub);font-size:11px;margin:0;font-family:ui
   <div id="flags"></div>
   <div id="battle"></div>
   <div class="btns">
-    <a id="xBtn" class="btn" target="_blank" rel="noopener" hidden>Xに投稿</a>
+    <a id="xBtn" class="btn" target="_blank" rel="noopener" hidden>画像つきで投稿</a>
     <button id="acceptBtn" type="button" hidden>対戦を受ける</button>
     <button id="vsBtn" type="button">対戦を申し込む（3投）</button>
     <div class="row">

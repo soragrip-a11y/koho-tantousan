@@ -40,7 +40,7 @@ export function evaluate(raw, cfg = CFG) {
   const hand = airS < cfg.minAirS;
   const durS = Math.max((raw.tStop - raw.t0) / 1000, 0.05);
   return {
-    rev, dom, n, off, totalRev, cork, chaos, purity,
+    rev, dir: raw.ang.map(a => a / 360), dom, n, off, totalRev, cork, chaos, purity,
     airS, hand, heightM: G * airS * airS / 8,
     peakRps: raw.peak / 360, avgRps: totalRev / durS,
     sat: raw.sat, clean: raw.clean, official: raw.clean && !hand,

@@ -1,5 +1,6 @@
 import { Session, CFG, partner } from './core.js';
 import { nameTrick, judges, titleOf, levelOf, TIER_LABEL } from './tricks.js';
+import { Face } from './face.js';
 
 const PUBLIC_URL = '';            // 公開ドメインが決まったらここに入れる（空なら今開いているURL）
 const SE_FILES = {};              // 効果音は後から。例：{ ready:'se/ready.mp3', release:'se/release.mp3', catch:'se/catch.mp3', drop:'se/drop.mp3', rare:'se/rare.mp3' }
@@ -11,7 +12,7 @@ const baseUrl = () => PUBLIC_URL || (location.origin + location.pathname);
 
 // ---- 保存データ（端末内。個人の記録数値と技名だけ）
 const fresh = () => ({ v: 1, xp: 0, count: 0, official: 0, best: null, bestCombo: 0, comboThrows: 0, axis: [0, 0, 0],
-  pure: 0, cork: 0, mach: 0, hand: 0, drops: 0, collected: {}, history: [], sound: true, intro: false, day: '', dayCount: 0, axisMap: 'xyz', cfg: {} });
+  pure: 0, cork: 0, mach: 0, hand: 0, drops: 0, face: [0, 0, 0], collected: {}, history: [], sound: true, intro: false, day: '', dayCount: 0, axisMap: 'xyz', cfg: {} });
 let st = fresh();
 try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v === 1) st = Object.assign(fresh(), s); } catch (e) {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
@@ -58,6 +59,17 @@ function onState(state, info) {
   if (state === 'flight') se('release');
 }
 
+// ---- 主人公審査員の顔と投稿画像
+let shareBlob = null, shareText = '';
+const face = new Face($('faceCv'), st.face, () => { st.face = face.perm; save(); face.blob(1080).then(b => { shareBlob = b; }); });
+$('xBtn').addEventListener('click', e => { // 画像を添付して共有。使えない端末では文字だけの投稿画面を開く
+  if (!shareBlob || !navigator.canShare) return;
+  const file = new File([shareBlob], 'sumaho-flip.png', { type: 'image/png' });
+  if (!navigator.canShare({ files: [file] })) return;
+  e.preventDefault();
+  navigator.share({ files: [file], text: shareText + ' ' + baseUrl() }).catch(() => {});
+});
+
 const logs = [];
 function onResult(r) {
   const today = new Date().toISOString().slice(0, 10);
@@ -79,14 +91,19 @@ function onResult(r) {
   st.history.unshift({ n: tr.name, s: r.score, t: tr.tier, o: r.official ? 1 : 0 }); st.history = st.history.slice(0, 20);
   save();
   // 表示
+  const js = judges(r, tr.tier);
+  shareBlob = null;
+  face.setInfo({ name: tr.name, tierLabel: TIER_LABEL[tr.tier], score: r.score, line: js[0] });
+  face.impact(r.dir, !r.clean && !r.hand);
   $('name').textContent = tr.name;
   $('tier').textContent = TIER_LABEL[tr.tier] + (tr.tier !== 'normal' ? '　' + tr.base : '');
-  $('judges').innerHTML = ''; judges(r, tr.tier).forEach(j => { const s = document.createElement('span'); s.textContent = j; $('judges').append(s); });
+  $('judges').innerHTML = ''; js.slice(1).forEach(j => { const s = document.createElement('span'); s.textContent = j; $('judges').append(s); });
   $('score').textContent = r.score;
   $('stats').textContent = r.totalRev.toFixed(1) + '回転　最高' + r.peakRps.toFixed(1) + '回転/秒　' + (r.hand ? '手元' : '滞空' + r.airS.toFixed(2) + '秒・約' + Math.round(r.heightM * 100) + 'cm') + (r.combo >= 2 ? '　コンボ' + r.combo : '');
   $('flags').textContent = (r.official ? '' : r.hand ? '参考記録（手元）' : '参考記録（キャッチなし）') + (r.sat ? '　センサーの計測上限に達しました' : '');
   $('xBtn').hidden = false;
-  $('xBtn').href = xUrl('【' + tr.name + '】' + r.score + '点' + (r.combo >= 2 ? '（' + r.combo + 'コンボ）' : '') + '｜スマホフリップ #スマホフリップ', baseUrl());
+  shareText = '【' + tr.name + '】' + r.score + '点' + (r.combo >= 2 ? '（' + r.combo + 'コンボ）' : '') + '｜スマホフリップ #スマホフリップ';
+  $('xBtn').href = xUrl(shareText, baseUrl());
   renderWho();
   se(tr.tier !== 'normal' ? 'rare' : r.clean ? 'catch' : 'drop');
   // ログ（調整用）
@@ -212,6 +229,6 @@ $('demoBtn').addEventListener('click', () => { // 0.44秒の滞空で縦2回転�
 
 // ---- 起動
 $('soundBtn').textContent = '音：' + (st.sound ? 'オン' : 'オフ');
-renderWho(); renderBattle();
+renderWho(); renderBattle(); face.draw();
 if (!st.intro) $('intro').hidden = false;
 else $('state').textContent = '指マークを1回タップ（センサーの許可）';
