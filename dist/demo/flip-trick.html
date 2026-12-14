@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>スマホフリップ 試作</title>
+<meta name="robots" content="noindex,nofollow">
+<style>
+/* 配色: 紺のスコアボードに黄色の得点。1画面・縦積み・左揃え */
+:root{
+  --bg:#0f1830; --panel:#18244a; --line:#2c3a66;
+  --text:#f3f1e7; --sub:#9aa6c8; --accent:#ffd23f; --warn:#ff7a59;
+  --font:"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans JP",sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font-family:var(--font);line-height:1.6;
+  -webkit-text-size-adjust:100%;overscroll-behavior:none}
+main{max-width:480px;margin:0 auto;padding:20px 18px 48px;display:flex;flex-direction:column;gap:18px}
+h1{font-size:20px;margin:0;font-weight:800;letter-spacing:.04em}
+p{margin:0}
+.sub{color:var(--sub);font-size:13px}
+button{font:inherit;color:var(--bg);background:var(--accent);border:0;border-radius:6px;
+  padding:14px 16px;font-weight:800;font-size:16px;width:100%}
+button.ghost{background:transparent;color:var(--text);border:1px solid var(--line);font-weight:600;font-size:14px;padding:10px 12px}
+button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.note{border-left:4px solid var(--warn);padding:8px 12px;background:var(--panel);font-size:13px}
+.state{font-size:14px;font-weight:700;color:var(--accent);min-height:1.6em}
+.state.err{color:var(--warn)}
+.trick{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:18px 16px}
+.trick .name{font-size:30px;font-weight:800;line-height:1.25;word-break:keep-all;overflow-wrap:anywhere}
+.trick .score{font-size:44px;font-weight:800;color:var(--accent);font-variant-numeric:tabular-nums;line-height:1.2;margin-top:6px}
+.trick .score small{font-size:14px;color:var(--sub);font-weight:600;margin-left:6px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.stats div{background:var(--panel);padding:10px 12px}
+.stats dt{font-size:12px;color:var(--sub)}
+.stats dd{margin:0;font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+dl{margin:0}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.best b{font-size:22px;color:var(--accent);font-variant-numeric:tabular-nums}
+ol{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px}
+ol li{display:flex;justify-content:space-between;gap:12px;font-size:14px;border-bottom:1px solid var(--line);padding-bottom:6px}
+ol li span:last-child{font-variant-numeric:tabular-nums;color:var(--accent);white-space:nowrap}
+h2{font-size:14px;margin:0 0 8px;color:var(--sub);font-weight:600}
+details{border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:13px}
+summary{font-weight:700;cursor:pointer}
+.tune{display:grid;grid-template-columns:1fr 96px;gap:8px 10px;align-items:center;margin-top:10px}
+.tune input,.tune select{font:inherit;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:4px;padding:6px;width:100%}
+.tune select{grid-column:1/-1}
+pre{margin:10px 0 0;font-size:12px;color:var(--sub);white-space:pre-wrap;font-family:ui-monospace,Menlo,monospace}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>スマホフリップ 試作</h1>
+    <p class="sub">回転数・回転速度・滞空時間から技名とスコアを出します</p>
+  </header>
+
+  <p class="note">落とすと壊れます。布団やベッドの上で、低い位置から試してください。</p>
+
+  <button id="startBtn" type="button">センサーを有効にして開始</button>
+  <p id="state" class="state">開始を押すとセンサーの許可を求めます</p>
+
+  <section class="trick" aria-live="polite">
+    <div id="name" class="name">まだ技が出ていません</div>
+    <div class="score"><span id="score">0</span><small>点</small></div>
+    <p id="flags" class="sub"></p>
+  </section>
+
+  <dl class="stats">
+    <div><dt>回転数</dt><dd id="sRev">–</dd></div>
+    <div><dt>最高回転速度</dt><dd id="sPeak">–</dd></div>
+    <div><dt>滞空時間</dt><dd id="sAir">–</dd></div>
+    <div><dt>推定の高さ</dt><dd id="sHeight">–</dd></div>
+  </dl>
+
+  <div class="row best"><span>自己ベスト</span><b id="best">0</b></div>
+
+  <section>
+    <h2>直近の技</h2>
+    <ol id="history"><li><span class="sub">ここに5件まで並びます</span><span></span></li></ol>
+  </section>
+
+  <button id="demoBtn" class="ghost" type="button">センサーなしで判定を試す（見本データ）</button>
+
+  <details>
+    <summary>調整と生データ</summary>
+    <div class="tune">
+      <select id="axisMap" aria-label="軸の割り当て">
+        <option value="xyz">軸の割り当て A（alpha=横軸 / beta=縦軸 / gamma=画面軸）</option>
+        <option value="zxy">軸の割り当て B（alpha=画面軸 / beta=横軸 / gamma=縦軸）</option>
+      </select>
+      <label for="startRate">開始の回転速度（度/秒）</label><input id="startRate" type="number" inputmode="numeric" value="250">
+      <label for="endRate">終了の回転速度（度/秒）</label><input id="endRate" type="number" inputmode="numeric" value="120">
+      <label for="airK">滞空判定の遠心力補正</label><input id="airK" type="number" inputmode="decimal" step="0.005" value="0.025">
+    </div>
+    <p class="sub" style="margin-top:10px">確認方法：机に置いたままコマのように水平に回して「スピン」と出れば割り当ては合っています。違う名前が出たら B に切り替えてください。</p>
+    <pre id="raw">生データ：未取得</pre>
+  </details>
+</main>
+
+<script>
+//CORE-START
+const G = 9.8;
+const DEFAULT_CFG = {
+  startRate: 250,   // これを超えたら技の計測を始める（度/秒）
+  endRate: 120,     // これを下回り続けたら終了
+  endHoldMs: 120,
+  minRev: 0.4,      // これ未満は技として数えない
+  airBase: 3.0,     // 自由落下とみなす加速度の基準（m/s²）
+  airK: 0.025,      // 回転による遠心力ぶんの上乗せ（センサーが重心から約2.5cm）
+  airGapMs: 60,
+  minAirMs: 120,
+  satRate: 1950,    // ジャイロの頭打ち付近
+  maxMs: 5000
+};
+
+class FlipDetector {
+  constructor(cfg, onTrick) { this.cfg = cfg; this.onTrick = onTrick; this.active = false; this.lastT = null; }
+  feed(t, rx, ry, rz, amag) {            // t:ms, r*:度/秒, amag:重力込み加速度の大きさ(m/s²) or null
+    const c = this.cfg;
+    const dt = this.lastT == null ? 0 : Math.min((t - this.lastT) / 1000, 0.05);
+    this.lastT = t;
+    const w = Math.hypot(rx, ry, rz);
+    if (!this.active) {
+      if (w < c.startRate) return;
+      this.active = true;
+      this.t0 = t; this.ang = [0, 0, 0]; this.total = 0; this.peak = 0; this.sat = false;
+      this.lowSince = null; this.airStart = null; this.airLast = null; this.airBest = 0;
+    }
+    this.ang[0] += rx * dt; this.ang[1] += ry * dt; this.ang[2] += rz * dt;
+    this.total += w * dt;
+    if (w > this.peak) this.peak = w;
+    if (Math.max(Math.abs(rx), Math.abs(ry), Math.abs(rz)) >= c.satRate) this.sat = true;
+
+    if (amag != null) {
+      const wr = w * Math.PI / 180;
+      const air = amag < c.airBase + c.airK * wr * wr;
+      if (air) {
+        if (this.airStart == null || t - this.airLast > c.airGapMs) this.airStart = t;
+        this.airLast = t;
+        this.airBest = Math.max(this.airBest, t - this.airStart);
+      }
+    }
+
+    if (w < c.endRate) { if (this.lowSince == null) this.lowSince = t; }
+    else this.lowSince = null;
+    const ended = this.lowSince != null && t - this.lowSince >= c.endHoldMs;
+    if (ended || t - this.t0 > c.maxMs) this.finish(ended ? this.lowSince : t);
+  }
+  finish(tEnd) {
+    this.active = false;
+    const c = this.cfg;
+    const totalRev = this.total / 360;
+    if (totalRev < c.minRev) return;
+    const durS = Math.max((tEnd - this.t0) / 1000, 0.05);
+    const airS = this.airBest >= c.minAirMs ? this.airBest / 1000 : 0;
+    this.onTrick(judge({
+      rev: this.ang.map(a => Math.abs(a) / 360),
+      totalRev, durS, airS,
+      heightM: G * airS * airS / 8,      // 真上に投げて同じ高さで取った場合の推定
+      peakRps: this.peak / 360,
+      avgRps: totalRev / durS,
+      sat: this.sat
+    }));
+  }
+}
+
+const AXIS = ['フリップ', 'ロール', 'スピン'];   // 横軸まわり=縦回転 / 縦軸まわり=横転 / 画面軸まわり=水平回転
+const COUNT = {0.5:'ハーフ',1:'シングル',1.5:'ワンハーフ',2:'ダブル',2.5:'ダブルハーフ',3:'トリプル',3.5:'トリプルハーフ',4:'クワッド',4.5:'クワッドハーフ'};
+
+function judge(m) {
+  const order = [0, 1, 2].sort((a, b) => m.rev[b] - m.rev[a]);
+  const dom = order[0], second = order[1];
+  const n = Math.max(0.5, Math.round(m.rev[dom] * 2) / 2);
+  const mixed = m.rev[second] >= 0.5 && m.rev[second] >= m.rev[dom] * 0.4;
+  let name = (COUNT[n] || ('ゴッド' + n + '回転')) + AXIS[dom];
+  if (mixed) name = 'コーク・' + name;
+  if (m.airS === 0) name = 'ハンド・' + name;
+  else if (m.heightM >= 0.6) name = 'スカイ・' + name;
+  else if (m.heightM >= 0.3) name = 'ハイ・' + name;
+  if (m.avgRps >= 3) name = 'マッハ・' + name;
+  const score = Math.round(
+    m.totalRev * 100 * (1 + m.heightM * 3) * (1 + Math.max(0, m.avgRps - 1) * 0.2) + (mixed ? 50 : 0)
+  );
+  return Object.assign({ name, score, dom, mixed }, m);
+}
+
+// 見本データ：0.5秒の滞空で縦に2回転
+function demoSamples() {
+  const out = []; let t = 0;
+  const push = (ms, rx, a) => { for (let i = 0; i < ms / 10; i++) { out.push([t, rx, 6, 4, a]); t += 10; } };
+  push(200, 20, 9.8);
+  push(80, 700, 18);        // 弾く
+  push(500, 1440, 4.5);     // 空中（毎秒4回転）
+  push(60, 400, 25);        // キャッチ
+  push(300, 10, 9.8);
+  return out;
+}
+//CORE-END
+
+const $ = id => document.getElementById(id);
+const cfg = Object.assign({}, DEFAULT_CFG);
+let best = 0, history = [], events = 0, lastRaw = 0;
+try { best = Number(localStorage.getItem('flipBest')) || 0; } catch (e) {}
+$('best').textContent = best;
+
+function show(r) {
+  $('name').textContent = r.name;
+  $('score').textContent = r.score;
+  $('sRev').textContent = r.totalRev.toFixed(1) + ' 回転';
+  $('sPeak').textContent = r.peakRps.toFixed(1) + ' 回転/秒';
+  $('sAir').textContent = r.airS ? r.airS.toFixed(2) + ' 秒' : '手元';
+  $('sHeight').textContent = r.airS ? Math.round(r.heightM * 100) + ' cm' : '–';
+  $('flags').textContent = r.sat ? 'センサーの計測上限に達しました。実際の回転数はこれより多い可能性があります。' : '';
+  if (r.score > best) { best = r.score; $('best').textContent = best; try { localStorage.setItem('flipBest', best); } catch (e) {} }
+  history.unshift(r); history = history.slice(0, 5);
+  $('history').innerHTML = '';
+  history.forEach(h => {
+    const li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('span');
+    a.textContent = h.name; b.textContent = h.score + ' 点'; li.append(a, b); $('history').append(li);
+  });
+}
+
+const detector = new FlipDetector(cfg, show);
+
+function onMotion(e) {
+  const rr = e.rotationRate, ag = e.accelerationIncludingGravity;
+  if (!rr || rr.alpha == null) return;
+  events++;
+  const a = rr.alpha, b = rr.beta, g = rr.gamma;
+  const [rx, ry, rz] = $('axisMap').value === 'xyz' ? [a, b, g] : [b, g, a];
+  const amag = ag && ag.x != null ? Math.hypot(ag.x, ag.y, ag.z) : null;
+  const t = performance.now();
+  detector.feed(t, rx, ry, rz, amag);
+  if (t - lastRaw > 200) {
+    lastRaw = t;
+    $('raw').textContent = '回転速度 横軸 ' + rx.toFixed(0) + ' / 縦軸 ' + ry.toFixed(0) + ' / 画面軸 ' + rz.toFixed(0) +
+      ' 度/秒\n加速度 ' + (amag == null ? '取得なし' : amag.toFixed(1) + ' m/s²') + '\n受信 ' + events + ' 件';
+    $('state').textContent = detector.active ? '計測中' : '回してください';
+  }
+}
+
+function fail(msg) { $('state').textContent = msg; $('state').classList.add('err'); }
+
+$('startBtn').addEventListener('click', async () => {
+  $('state').classList.remove('err');
+  if (typeof DeviceMotionEvent === 'undefined') return fail('この端末・ブラウザはモーションセンサーに対応していません。');
+  if (!window.isSecureContext) return fail('https のページでないとセンサーが使えません。https の場所に置いて Safari で開いてください。');
+  try {
+    if (typeof DeviceMotionEvent.requestPermission === 'function') {
+      const res = await DeviceMotionEvent.requestPermission();
+      if (res !== 'granted') return fail('センサーが許可されませんでした。Safari を開き直して、もう一度「許可」を選んでください。');
+    }
+  } catch (err) {
+    return fail('センサーの許可を求められませんでした。Safari で直接このページを開いてください。');
+  }
+  window.addEventListener('devicemotion', onMotion);
+  $('state').textContent = 'センサーの反応を待っています';
+  setTimeout(() => { if (!events) fail('センサーの値が届きません。アプリ内ブラウザでは動かないことがあります。Safari で開いてください。'); }, 2000);
+  $('startBtn').hidden = true;
+});
+
+$('demoBtn').addEventListener('click', () => {
+  const d = new FlipDetector(cfg, show);
+  demoSamples().forEach(s => d.feed(...s));
+});
+
+['startRate', 'endRate', 'airK'].forEach(id => $(id).addEventListener('change', () => {
+  const v = Number($(id).value); if (v > 0) cfg[id] = v;
+}));
+</script>
+</body>
+</html>
