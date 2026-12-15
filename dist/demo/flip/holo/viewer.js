@@ -351,8 +351,18 @@ on(window, 'resize', resize); resize();
 
 // tilt: sensor if available, pointer otherwise, slow idle sway when neither moves
 const tilt = { x: 0, y: 0, tx: 0, ty: 0, b0: null, g0: null, last: 0 };
+let oriAt = 0;
+// 傾きは2通りで受ける。向きのセンサー（deviceorientation）が届かない端末では、
+// ゲーム本体で確実に届いている動きのセンサー（重力の向き）から傾きを出す。
+function onMot(e) {
+  const g = e.accelerationIncludingGravity; if (!g || g.x == null || performance.now() - oriAt < 1000) return;
+  const k = (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') ? 1 : -1;   // iOSとAndroidで符号が逆
+  const cl = (v) => Math.max(-1, Math.min(1, v));
+  onOri({ gamma: Math.asin(cl(k * g.x / 9.81)) * 57.3, beta: Math.asin(cl(-k * g.y / 9.81)) * 57.3, fromMotion: true });
+}
 function onOri(e) {
   if (e.beta == null || e.gamma == null) return;
+  if (!e.fromMotion) oriAt = performance.now();
   if (tilt.b0 == null) { tilt.b0 = e.beta; tilt.g0 = e.gamma; }
   tilt.b0 += (e.beta - tilt.b0) * .004; tilt.g0 += (e.gamma - tilt.g0) * .004;   // slowly re-centre on how the phone is held
   tilt.tx = Math.max(-1, Math.min(1, (e.gamma - tilt.g0) / 22));
@@ -406,7 +416,7 @@ $id('go').addEventListener('click', async () => {
       if (r !== 'granted') msg.textContent = '傾きの許可がないので、指でなぞって動かしてください';
     }
   } catch (e) { msg.textContent = '傾きを使えないので、指でなぞって動かしてください'; }
-  on(window, 'deviceorientation', onOri);
+  on(window, 'deviceorientation', onOri); on(window, 'devicemotion', onMot);
   $id('start').style.display = 'none';
   started = true; intro();
 });
@@ -433,9 +443,9 @@ if (EMBED) {
   for (const id of ['start', 'prev', 'next', 'cnt']) $id(id).style.display = 'none';
   const cl = $id('close'); cl.hidden = false;
   cl.addEventListener('click', () => { if (onClose) onClose(); });
-  on(window, 'deviceorientation', onOri); started = true;
+  on(window, 'deviceorientation', onOri); on(window, 'devicemotion', onMot); started = true;
 }
-window.__holo = { tilt, show, intro, CARDS, flip: (v) => { flipT = v; flipV = v; $id('share').classList.toggle('on', !!v); }, shareText, setTime: (s) => { t0 = performance.now() - s * 1000; } };
+window.__holo = { onMot, onOri, tilt, show, intro, CARDS, flip: (v) => { flipT = v; flipV = v; $id('share').classList.toggle('on', !!v); }, shareText, setTime: (s) => { t0 = performance.now() - s * 1000; } };
 
   return () => { dead = true; offs.forEach(f => f()); try { const e = gl.getExtension('WEBGL_lose_context'); if (e) e.loseContext(); } catch (e) {} };
 }

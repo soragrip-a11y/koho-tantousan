@@ -254,7 +254,10 @@ async function enableMotion() {
   if (!window.isSecureContext) return fail('https のページで開いてください');
   try {
     if (typeof DeviceMotionEvent.requestPermission === 'function') {
-      const res = await DeviceMotionEvent.requestPermission();
+      // 動きと向きの許可は同じ操作の中でまとめて求める（カードの傾きに向きのセンサーも使う）
+      const pm = DeviceMotionEvent.requestPermission();
+      const po = (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') ? DeviceOrientationEvent.requestPermission().catch(() => 'denied') : null;
+      const res = await pm; if (po) await po;
       if (res !== 'granted') return fail('センサーが許可されませんでした。開き直して「許可」を選んでください');
     }
   } catch (err) { return fail('指マークを1回タップしてセンサーを許可してください'); }
