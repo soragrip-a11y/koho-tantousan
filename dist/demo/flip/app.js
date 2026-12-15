@@ -1,8 +1,8 @@
-import { Session, CFG, partner } from './core.js';
-import { titleOf, levelOf } from './tricks.js';
-import { startViewer, VIEWER_HTML } from './holo/viewer.js';
-import { rollCard, NAMES, HINTS, DEX, TOTAL, WHITE, BLACK, SECRETS, FINAL, dailyOf, dayKey, kindOf, goldBoost, diffMul, PROMOTE, MAXMUL } from './cards.js';
-import { Face } from './face.js';
+import { Session, CFG, partner } from './core.js?v=ac3a117';
+import { titleOf, levelOf } from './tricks.js?v=ac3a117';
+import { startViewer, VIEWER_HTML } from './holo/viewer.js?v=ac3a117';
+import { rollCard, NAMES, HINTS, DEX, TOTAL, WHITE, BLACK, SECRETS, FINAL, dailyOf, dayKey, kindOf, goldBoost, diffMul, PROMOTE, MAXMUL } from './cards.js?v=ac3a117';
+import { Face } from './face.js?v=ac3a117';
 
 const PUBLIC_URL = '';            // 公開ドメインが決まったらここに入れる（空なら今開いているURL）
 const SE_FILES = {};              // 効果音は後から。例：{ ready:'se/ready.mp3', release:'se/release.mp3', catch:'se/catch.mp3', drop:'se/drop.mp3', rare:'se/rare.mp3' }
