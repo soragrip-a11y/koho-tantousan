@@ -43,6 +43,10 @@ body.flying .pad{opacity:.5}
 #score:empty{display:none}
 #stats{font-size:11px;color:var(--fg);line-height:1.35}
 #flags{font-size:11px;color:var(--warn)}
+#tip{font-size:11px;color:var(--sub);border-left:3px solid var(--on);padding-left:6px}
+#tip:empty,#goal:empty{display:none}
+#goal{font-size:11px;font-weight:700}
+#goal b{color:var(--on)}
 #battle{font-size:12px;font-weight:700;border-top:1px solid var(--line);padding-top:3px}
 #stats:empty,#flags:empty,#battle:empty,#name:empty{display:none}
 .btns{display:flex;flex-direction:column;gap:6px;margin-top:2px}
@@ -76,6 +80,13 @@ button.ghost{background:transparent;color:var(--fg);border:1px solid var(--line)
 #home button.ghost{font-size:14px;padding:11px 6px}
 #homeMsg{font-size:13px;font-weight:700;color:var(--on)}
 #homeMsg:empty{display:none}
+#daily{border:1px solid var(--line);border-radius:6px;padding:9px 11px;display:flex;flex-direction:column;gap:2px}
+#daily small{color:var(--sub);font-size:11px}
+#daily b{font-size:17px;font-weight:800}
+#daily span{font-size:12px;font-weight:700}
+#daily span.ok{color:var(--on)}
+#daily button{margin-top:6px;font-size:13px;padding:8px}
+.tile i{position:absolute;top:3px;left:4px;font-style:normal;font-size:9px;font-weight:800;background:var(--on);color:#111;padding:0 4px;border-radius:8px}
 /* 図鑑 */
 #dex{z-index:13;justify-content:flex-start;gap:10px;padding:calc(env(safe-area-inset-top,0px) + 14px) 14px 24px}
 #dex header{display:flex;align-items:baseline;gap:10px;position:sticky;top:0;background:var(--bg);padding:4px 0 8px;z-index:1}
@@ -109,6 +120,7 @@ pre{white-space:pre-wrap;color:var(--sub);font-size:11px;margin:0;font-family:ui
 
 <main id="center">
   <div id="who"></div>
+  <div id="goal"></div>
   <div id="state">指マークに親指を置く</div>
   <div id="tier"></div>
   <div id="name"></div>
@@ -116,6 +128,7 @@ pre{white-space:pre-wrap;color:var(--sub);font-size:11px;margin:0;font-family:ui
   <div id="score"></div>
   <div id="stats"></div>
   <div id="flags"></div>
+  <div id="tip"></div>
   <div id="battle"></div>
   <div class="btns">
     <button id="cardBtn" type="button" hidden>カードを見る</button>
@@ -132,6 +145,7 @@ pre{white-space:pre-wrap;color:var(--sub);font-size:11px;margin:0;font-family:ui
   <p class="tag">投げて、回して、引き当てろ。</p>
   <div id="stage" aria-hidden="true"><i></i></div>
   <div id="homeMsg"></div>
+  <div id="daily"></div>
   <div id="homeStats"></div>
   <button id="playBtn" type="button">あそぶ</button>
   <button id="acceptBtn" type="button" hidden>対戦を受ける</button>
@@ -161,7 +175,9 @@ pre{white-space:pre-wrap;color:var(--sub);font-size:11px;margin:0;font-family:ui
     <li>回しながら投げて、指を離す</li>
     <li>布団に落とす。同じ指マークで取れたら「ピタ」</li>
     <li>半回転ずつ増やすとコンボ</li>
+    <li>投げるたびにカードが1枚出る。難しい技ほど、いいカードが出やすい</li>
   </ol>
+  <p style="margin:0;font-size:13px">高さの点は50cmで頭打ちです。低く投げても損はしません。</p>
   <p class="warn">布団やベッドの上で、低い位置から。人や物の近く、高い場所や水辺ではやらないでください。落下による破損・けがの責任は負えません。</p>
   <button id="introBtn" type="button">はじめる</button>
 </section>

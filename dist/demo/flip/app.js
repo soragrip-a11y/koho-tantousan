@@ -1,7 +1,7 @@
 import { Session, CFG, partner } from './core.js';
 import { titleOf, levelOf } from './tricks.js';
 import { startViewer, VIEWER_HTML } from './holo/viewer.js';
-import { rollCard, NAMES, HINTS, DEX, TOTAL, WHITE, BLACK, SECRETS, FINAL } from './cards.js';
+import { rollCard, NAMES, HINTS, DEX, TOTAL, WHITE, BLACK, SECRETS, FINAL, dailyOf, dayKey, kindOf, goldBoost, diffMul, PROMOTE, MAXMUL } from './cards.js';
 import { Face } from './face.js';
 
 const PUBLIC_URL = '';            // 公開ドメインが決まったらここに入れる（空なら今開いているURL）
@@ -14,7 +14,7 @@ const baseUrl = () => PUBLIC_URL || (location.origin + location.pathname);
 
 // ---- 保存データ（端末内。個人の記録数値と技名だけ）
 const fresh = () => ({ v: 1, xp: 0, count: 0, official: 0, best: null, bestCombo: 0, comboThrows: 0, axis: [0, 0, 0],
-  pure: 0, cork: 0, mach: 0, hand: 0, drops: 0, pita: 0, floor: 0, bestFloor: null, hold: [0, 0, 0], lastPlay: 0, collected: {}, cards: {}, last2: [], history: [], sound: true, intro: false, day: '', dayCount: 0, axisMap: 'xyz', cfg: {} });
+  pure: 0, cork: 0, mach: 0, hand: 0, drops: 0, pita: 0, floor: 0, bestFloor: null, hold: [0, 0, 0], lastPlay: 0, collected: {}, cards: {}, last2: [], sec: { day: 0, got: [] }, dry: 0, daily: { day: 0, done: false, best: 0 }, streak: 0, streakDay: 0, history: [], sound: true, intro: false, day: '', dayCount: 0, axisMap: 'xyz', cfg: {} });
 let st = fresh();
 try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v === 1) st = Object.assign(fresh(), s); } catch (e) {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
@@ -59,7 +59,7 @@ function onState(state, info) {
   }
   $('state').classList.remove('err');
   $('state').textContent = STATE_TEXT[state] + (state === 'ready' && info.next != null ? '（次は' + AXN[info.nextDom] + info.next + '回転でコンボ' + (info.combo + 1) + '）' : '');
-  if (state === 'flight') { face.reset(); for (const id of ['name', 'tier', 'score', 'stats', 'flags']) $(id).textContent = ''; $('xBtn').hidden = true; }
+  if (state === 'flight') { face.reset(); for (const id of ['name', 'tier', 'score', 'stats', 'flags', 'tip']) $(id).textContent = ''; $('xBtn').hidden = true; }
   if (state === 'ready') se('ready');
   if (state === 'flight') se('release');
 }
@@ -86,10 +86,30 @@ function openCard(v) {
   try { stopViewer = startViewer(el, q, 'holo/', closeCard); } catch (e) { closeCard(); fail('カードを表示できませんでした'); }
 }
 const owned = () => Object.keys(st.cards).length;
+const isUp = (rec) => rec.n >= PROMOTE && (rec.k ? ['white', 'black', 'silver'].includes(rec.k) : ['white', 'black'].includes(rec.view.c));
+const withUp = (rec, extra) => Object.assign({}, rec.view, isUp(rec) ? { up: 1 } : {}, extra || {});
+// 今日のお題。友だちの結果はURLで受け取る（サーバーなし）
+const dq = (() => { const m = /[?&]dq=(\d{8})\.([0-9a-z]+)-([0-9a-z]+)/.exec(location.search); if (!m) return null; const s = parseInt(m[2], 36); return chk(m[1] + ':' + s) === m[3] ? { day: Number(m[1]), score: s } : null; })();
+const dailyUrl = () => baseUrl() + '?dq=' + st.daily.day + '.' + st.daily.best.toString(36) + '-' + chk(st.daily.day + ':' + st.daily.best);
+function todayState() { const d = new Date(), k = dayKey(d); if (st.daily.day !== k) st.daily = { day: k, done: false, best: 0 }; return { goal: dailyOf(d), k }; }
+function renderGoal() { const { goal } = todayState(); $('goal').innerHTML = '今日のお題：<b></b>' + (st.daily.done ? '　達成' : ''); $('goal').querySelector('b').textContent = goal.name; }
+function renderDaily() {
+  const { goal, k } = todayState(), el = $('daily'); el.textContent = '';
+  const add = (tag, text, cls) => { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; el.appendChild(e); return e; };
+  add('small', '今日のお題（全員同じ・決めるとレア確率×3）'); add('b', goal.name);
+  add('span', st.daily.done ? '達成　' + st.daily.best + '点' + (st.streak > 1 ? '　連続' + st.streak + '日' : '') : 'まだ', st.daily.done ? 'ok' : '');
+  if (dq && dq.day === k) add('span', '友だちは ' + dq.score + '点' + (st.daily.done ? (st.daily.best > dq.score ? '。あなたの勝ち' : st.daily.best === dq.score ? '。引き分け' : '。あなたの負け') : '。まだ間に合う'));
+  if (st.daily.done) {
+    const b = add('button', 'お題の結果を友だちに送る'); b.type = 'button';
+    b.addEventListener('click', () => { const text = '今日のお題「' + goal.name + '」を ' + st.daily.best + '点で達成' + (st.streak > 1 ? '（連続' + st.streak + '日）' : '') + '｜スマホフリップ #スマホフリップ';
+      if (navigator.share) navigator.share({ text, url: dailyUrl() }).catch(() => {}); else window.open(xUrl(text, dailyUrl()), '_blank'); });
+  }
+}
 function renderHome() {
   $('homeStats').innerHTML = '<div><b>' + owned() + '<small> / ' + TOTAL + '</small></b><small>カード</small></div><div><b>' + (st.best ? st.best.score : 0) + '</b><small>ベスト</small></div><div><b>' + st.count + '</b><small>投げた回数</small></div>';
   $('homeMsg').textContent = challenge != null && !battle ? '挑戦状が届いています：3投合計 ' + challenge + ' 点' : battle ? '対戦中：あと ' + (3 - battle.scores.length) + ' 投' : '';
   $('soundBtn').textContent = st.sound ? '音あり' : '音なし';
+  renderDaily(); renderGoal();
 }
 function renderDex() {
   const wn = Object.fromEntries([...WHITE, ...BLACK].map(c => [c.id, c.name])), body = $('dexBody'); body.textContent = '';
@@ -105,7 +125,8 @@ function renderDex() {
         t.textContent = art ? NAMES[id] : wn[id];
         if (art) t.style.backgroundImage = 'url(thumbs/' + id + '.webp)';
         if (has.n > 1) { const n = document.createElement('em'); n.textContent = '×' + has.n; t.appendChild(n); }
-        t.addEventListener('click', () => openCard(has.view));
+        if (isUp(has)) { const u = document.createElement('i'); u.textContent = 'HOLO'; t.appendChild(u); }
+        t.addEventListener('click', () => openCard(withUp(has)));
       } else t.textContent = id === FINAL ? (SECRETS.every(x => st.cards[x]) ? '？' : '') : HINTS[id] || (art ? '？' : wn[id]);
       if (!has && id === FINAL && !SECRETS.every(x => st.cards[x])) t.style.visibility = 'hidden';
       grid.appendChild(t);
@@ -120,8 +141,24 @@ function onResult(r) {
   // カードを決める（白・黒は投げ方、シルバー以上は抽選、シークレットは裏の条件）
   const nowD = new Date(), firstToday = st.dayCount === 0;
   const ctx = { now: nowD, score: r.score, total: st.official + (r.official ? 1 : 0), firstToday, prev: st.last2 };
-  const res = rollCard(r, ctx, Math.random(), new Set(Object.keys(st.cards)));
+  // 今日のお題（回し方と回転数が合えば達成。その1投はレア確率×3）
+  const tkey = dayKey(nowD), goal = dailyOf(nowD);
+  if (st.daily.day !== tkey) st.daily = { day: tkey, done: false, best: 0 };
+  if (!st.sec || st.sec.day !== tkey) st.sec = { day: tkey, got: [] };
+  ctx.secGot = st.sec.got;
+  const pre = rollCard(r, ctx, 2), hitGoal = r.official && kindOf(pre.trick) === goal.id;
+  ctx.mul = hitGoal ? 3 : 1; ctx.goldBoost = goldBoost(st.dry || 0);
+  // はじめの3投のうちに、絵のカードを必ず1枚（3投目までに出ていなければ3投目で）
+  const hasArt = Object.keys(st.cards).some(id => NAMES[id]);
+  const rnd = r.official && st.official === 2 && !hasArt ? 0.058 : Math.random();
+  const res = rollCard(r, ctx, rnd, new Set(Object.keys(st.cards)));
   const tk = res.trick, art = !!NAMES[res.card];
+  if (res.secret) st.sec.got.push(res.card);
+  if (r.official) st.dry = res.color === 'gold' || res.color === 'legend' ? 0 : (st.dry || 0) + 1;
+  if (hitGoal) {
+    if (!st.daily.done) { const y = new Date(nowD); y.setDate(y.getDate() - 1); st.streak = st.streakDay === dayKey(y) ? (st.streak || 0) + 1 : 1; st.streakDay = tkey; }
+    st.daily.done = true; st.daily.best = Math.max(st.daily.best, r.score);
+  }
   const trName = tk.name + tk.marks.map(m => '・' + m).join('');
   const full = art ? NAMES[res.card] + '・' + trName : trName;
   const isNew = !st.cards[res.card];
@@ -142,7 +179,8 @@ function onResult(r) {
     v: hf(r.rev[0]), l: hf(r.rev[1]), h: hf(r.rev[2]), sv: sg(0), sl: sg(1), sh: sg(2), dir: tk.name, cl: tk.marks.includes('クリーン') ? 1 : 0, st: tk.marks.includes('スティック') ? 1 : 0, rps: Math.round(r.peakRps * 10) / 10 };
   if (view.v + view.l + view.h === 0) view[['v', 'l', 'h'][r.dom]] = 0.5;
   const old = st.cards[res.card];
-  if (!old || r.score >= old.view.sc) st.cards[res.card] = { n: (old ? old.n : 0) + 1, view }; else old.n++;
+  if (!old || r.score >= old.view.sc) st.cards[res.card] = { n: (old ? old.n : 0) + 1, k: res.color, view }; else old.n++;
+  const rec = st.cards[res.card], promoted = ['white', 'black', 'silver'].includes(res.color) && rec.n === PROMOTE;
   if (r.official) st.last2 = [{ id: tk.id, sign: r.dirSign || 1 }, ...st.last2].slice(0, 2);
   if (r.official && (!st.best || r.score > st.best.score)) st.best = { score: r.score, name: full };
   st.history.unshift({ n: full, s: r.score, t: res.color, o: r.official ? 1 : 0 }); st.history = st.history.slice(0, 20);
@@ -163,10 +201,15 @@ function onResult(r) {
   $('xBtn').hidden = false;
   shareText = '【' + full + '】' + r.score + '点' + (r.combo >= 2 ? '（' + r.combo + 'コンボ）' : '') + '｜スマホフリップ #スマホフリップ';
   $('xBtn').href = xUrl(shareText, baseUrl());
-  lastView = Object.assign({ new: isNew ? 1 : 0 }, view);
+  lastView = withUp(rec, { badge: promoted ? 'ホロ版に昇格' : isNew ? 'NEW' : '' });
+  // 次に何を狙えばいいかを一言
+  const mNow = Math.min(MAXMUL, diffMul(r, tk) * ctx.mul);
+  const TIPS = ['同じ指マークで取ると、レア確率×2', '3回転以上で、レア確率×2', 'ひねりを入れると、レア確率×3', '今日のお題を決めると、その1投はレア確率×3', '同じカードを' + PROMOTE + '枚でホロ版に昇格', '低く投げても点は下がりません'];
+  $('tip').textContent = !r.official ? '手元や置き回しは参考記録。カードは白と黒だけ' : hitGoal ? '今日のお題を達成。この1投はレア確率×' + mNow : mNow > 1 ? 'この1投はレア確率×' + mNow : TIPS[st.count % TIPS.length];
+  renderGoal();
   $('cardBtn').hidden = false;
   // シルバー以上は、技の再生が終わったらカードを自動で開く
-  if (art) setTimeout(() => { if (lastView && lastView.c === view.c) openCard(lastView); }, 1500);
+  if (art || promoted) setTimeout(() => { if (lastView && lastView.c === view.c) openCard(lastView); }, 1500);
   renderWho(); renderHome();
   se(art ? 'rare' : r.clean ? 'catch' : 'drop');
   const tr = { id: res.card, name: full, color: res.color };
