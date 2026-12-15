@@ -19,6 +19,15 @@ let st = fresh();
 try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v === 1) st = Object.assign(fresh(), s); } catch (e) {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
 
+// 2026-12-15：点数の基準を半分にした（1回転100点→50点）。前の記録もそろえる
+if (!st.scoreV) {
+  const h = (n) => Math.round(n / 2);
+  if (st.best) st.best.score = h(st.best.score);
+  if (st.daily) st.daily.best = h(st.daily.best || 0);
+  for (const k in st.cards || {}) if (st.cards[k].view) st.cards[k].view.sc = h(st.cards[k].view.sc);
+  (st.history || []).forEach(x => { x.s = h(x.s); });
+  st.scoreV = 2; save();
+}
 const cfg = Object.assign({}, CFG, st.cfg);
 
 // ---- 効果音（ファイルが入るまでは無音）
@@ -106,7 +115,7 @@ function renderDaily() {
   }
 }
 function renderHome() {
-  $('homeStats').innerHTML = '<div><b>' + owned() + '<small> / ' + TOTAL + '</small></b><small>カード</small></div><div><b>' + (st.best ? st.best.score : 0) + '</b><small>ベスト</small></div><div><b>' + st.count + '</b><small>投げた回数</small></div>';
+  $('homeStats').innerHTML = '<div><b>' + owned() + '<small> / ' + TOTAL + '</small></b><small>カード</small></div><div><b>' + (st.best ? st.best.score : 0) + '<small>点</small></b><small>ベスト</small></div><div><b>' + st.count + '</b><small>投げた回数</small></div>';
   $('homeMsg').textContent = challenge != null && !battle ? '挑戦状が届いています：3投合計 ' + challenge + ' 点' : battle ? '対戦中：あと ' + (3 - battle.scores.length) + ' 投' : '';
   $('soundBtn').textContent = st.sound ? '音あり' : '音なし';
   renderDaily(); renderGoal();
@@ -195,7 +204,7 @@ function onResult(r) {
   face.impact();
   $('name').textContent = full;
   $('tier').textContent = COLORN[res.color] + (res.secret ? '・シークレット' : '') + (isNew ? '　NEW' : '');
-  $('score').textContent = r.score;
+  $('score').innerHTML = r.score + '<small>点</small>';
   $('stats').textContent = (r.hold != null && !r.floor ? HOLDN[r.hold] + '・' + AXN[r.dom] + '回転　' : '') + (turn ? turn + '　' : '') + r.totalRev.toFixed(1) + '回転　最高' + r.peakRps.toFixed(1) + '回転/秒　' + (r.floor ? r.durS.toFixed(1) + '秒' : r.hand ? '手元' : '滞空' + r.airS.toFixed(2) + '秒') + (r.clean ? '　ピタ' : '') + (r.combo >= 2 ? '　コンボ' + r.combo : '');
   $('flags').textContent = (r.hand ? '参考記録（手元）' : r.floor ? '置き回し（別枠）' : '') + (r.sat ? '　センサーの計測上限に達しました' : '');
   $('xBtn').hidden = false;

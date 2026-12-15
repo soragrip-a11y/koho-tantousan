@@ -71,7 +71,7 @@ export function scoreOf(r, combo, cfg = CFG) {
   const flip = r.dom === 0;
   const pur = r.purity === 'pure' ? (flip ? 2.0 : 1.3) : r.purity === 'clean' ? (flip ? 1.4 : 1.15) : 1;
   const comboMul = Math.min(1 + 0.25 * Math.max(0, combo - 1), 3);
-  const s = r.totalRev * 100
+  const s = r.totalRev * 50          // 1回転50点が基準
     * (1 + h * 3)
     * (1 + Math.max(0, r.avgRps - 1) * 0.2)
     * pur

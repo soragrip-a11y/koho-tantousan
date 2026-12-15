@@ -200,7 +200,7 @@ function scoreGuess(t) {
 }
 // 見本の点数は難しさに比例させる（本番は実際の投げのスコアが入る）
 CARDS.forEach(c => { c.tr.sv = c.tr.dir.indexOf('バック') >= 0 ? -1 : 1; c.tr.sl = c.tr.dir.indexOf('ヒール') >= 0 ? -1 : 1; c.tr.sh = c.tr.dir.indexOf('左') >= 0 ? -1 : 1; });
-CARDS.forEach(c => { c.diff = diffOf(c.tr); c.score = (Math.round(c.diff * 42) * 10).toLocaleString('en-US'); });
+CARDS.forEach(c => { c.diff = diffOf(c.tr); c.score = (Math.round(c.diff * 21) * 10).toLocaleString('en-US'); });
 CARDS.sort((a, b) => TRANK[a.tier] - TRANK[b.tier] || a.diff - b.diff);
 const TIER = { silver: { label: 'SILVER', col: '#dfe6ee' }, gold: { label: 'GOLD', col: '#ffd23f' }, legend: { label: 'LEGEND', col: '#ffffff' }, secret: { label: 'SECRET', col: '#ffffff' }, white: { label: 'NORMAL', col: '#f4f4f0' }, black: { label: 'BLACK', col: '#b9b9b2' } };
 // ゲーム本体から開くとき（embed=1）は、その1投のカードだけを表示する
@@ -231,7 +231,7 @@ function drawUi(card) {
   const fit = (txt, size, y) => { if (!txt) return; let s = size; do { x.font = '800 ' + s + 'px ' + F; s -= 2; } while (x.measureText(txt).width > 600 && s > 24); x.fillText(txt, 60, y); };
   if (card.fact) { fit(card.name[0], 84, 820); x.fillStyle = '#e6e6e0'; x.font = '600 27px ' + F; x.fillText(card.fact, 62, 872); }
   else { fit(card.name[0], 62, 786); fit(card.name[1], 54, 852); }
-  x.fillStyle = t.col; x.font = '800 44px ' + F; x.fillText(card.score || '12,480', 60, 930);
+  x.fillStyle = t.col; x.font = '800 44px ' + F; x.fillText((card.score || '0') + '点', 60, 930);
   if (uiTex) gl.deleteTexture(uiTex);
   uiTex = tex(3, c);
 }
@@ -298,7 +298,7 @@ function drawBack(card, now) {
   if (tags) { x.fillStyle = t2col(card); x.font = '700 24px ' + F; x.fillText(tags, 84, 506); }
   x.fillStyle = TIER[card.tier].col; x.font = '800 40px ' + F; x.textAlign = 'right'; x.fillText('×' + (cur[3] * tot).toFixed(1), 630, 694);
   const brk = [tr.v ? '縦 ' + tr.v.toFixed(1) : '', tr.l ? '横 ' + tr.l.toFixed(1) : '', tr.h ? '水平 ' + tr.h.toFixed(1) : ''].filter(Boolean).join('・');
-  const rows = [['向き', tr.dir], ['回転の内訳', brk], ['合計', tot.toFixed(1) + ' 回転'], ['最高速度', (tr.rps || 2 + tot * .6).toFixed(1) + ' 回転/秒'], ['スコア', card.score]];
+  const rows = [['向き', tr.dir], ['回転の内訳', brk], ['合計', tot.toFixed(1) + ' 回転'], ['最高速度', (tr.rps || 2 + tot * .6).toFixed(1) + ' 回転/秒'], ['スコア', card.score + '点']];
   rows.forEach((r, i) => { const y = 754 + i * 46; x.fillStyle = '#9b9b94'; x.font = '600 25px ' + F; x.textAlign = 'left'; x.fillText(r[0], 62, y); x.fillStyle = '#f4f4f0'; x.font = '700 27px ' + F; x.textAlign = 'right'; x.fillText(r[1], 654, y); x.strokeStyle = '#26262b'; x.lineWidth = 1; x.beginPath(); x.moveTo(62, y + 14); x.lineTo(654, y + 14); x.stroke(); });
   gl.activeTexture(gl.TEXTURE4);
   if (!backTex) backTex = tex(4, backCv); else { gl.bindTexture(gl.TEXTURE_2D, backTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, backCv); }
