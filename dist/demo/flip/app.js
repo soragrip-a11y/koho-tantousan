@@ -57,9 +57,7 @@ function onState(state, info) {
   }
   $('state').classList.remove('err');
   $('state').textContent = STATE_TEXT[state] + (state === 'ready' && info.next != null ? '（次は' + AXN[info.nextDom] + info.next + '回転でコンボ' + (info.combo + 1) + '）' : '');
-  if (state === 'flight') { face.reset('glance'); for (const id of ['name', 'tier', 'score', 'stats', 'flags']) $(id).textContent = ''; $('xBtn').hidden = true; }
-  else if ((state === 'arming' || state === 'ready') && Date.now() - lastResultAt > 2500) face.reset('glance');
-  else if (state === 'idle' && Date.now() - lastResultAt > 2500) face.reset(restExpr());
+  if (state === 'flight') { face.reset(); for (const id of ['name', 'tier', 'score', 'stats', 'flags']) $(id).textContent = ''; $('xBtn').hidden = true; }
   if (state === 'ready') se('ready');
   if (state === 'flight') se('release');
 }
@@ -74,17 +72,6 @@ $('xBtn').addEventListener('click', e => { // 画像を添付して共有。使�
   e.preventDefault();
   navigator.share({ files: [file], text: shareText + ' ' + baseUrl() }).catch(() => {});
 });
-
-// ---- キャラの機嫌：目回り度（回すほど上がり、時間で下がる）と、放置時間
-let dizzy = 0, dizzyAt = Date.now(), lastResultAt = 0;
-function dizzyNow() { const n = Date.now(); dizzy = Math.max(0, dizzy - (n - dizzyAt) / 4000); dizzyAt = n; return dizzy; }
-function restExpr() { const h = st.lastPlay ? (Date.now() - st.lastPlay) / 3600000 : 0; return h >= 24 ? 'teary' : h >= 3 ? 'sulk' : 'idle'; }
-function exprFor(r, tier) {
-  if (tier !== 'normal') return 'shock';
-  if (dizzyNow() >= 12 || (r.floor && r.totalRev >= 10)) return 'dizzy';
-  if (r.clean || r.combo >= 3) return 'praise';
-  return 'angry';
-}
 
 const logs = [];
 function onResult(r) {
@@ -112,9 +99,9 @@ function onResult(r) {
   const turn = r.dom === 2 ? (r.dirSign > 0 ? '左回転' : '右回転') : '';
   const sub = (r.clean ? 'ピタ　' : '') + (r.combo >= 2 ? r.combo + 'コンボ　' : '') + (r.floor ? '置き回し ' + turn + ' ' + r.totalRev.toFixed(1) + '回転' : '');
   shareBlob = null;
-  face.setInfo({ name: tr.name, tierLabel: TIER_LABEL[tr.tier], score: r.score, sub: sub.trim() });
-  dizzyNow(); dizzy += r.totalRev; lastResultAt = Date.now();
-  face.impact(r.dir, exprFor(r, tr.tier));
+  const lines = [(r.hold != null && !r.floor ? HOLDN[r.hold] + '・' : '') + AXN[r.dom] + '回転 ' + (turn ? turn + ' ' : '') + r.totalRev.toFixed(1) + '回転　最高' + r.peakRps.toFixed(1) + '回転/秒', sub.trim()].filter(Boolean);
+  face.setInfo({ name: tr.name, tierLabel: TIER_LABEL[tr.tier], score: r.score, dom: r.dom, turns: (r.dirSign || 1) * Math.max(r.n, r.floor ? r.totalRev : 0), lines });
+  face.impact();
   $('name').textContent = tr.name;
   $('tier').textContent = TIER_LABEL[tr.tier] + (tr.tier !== 'normal' ? '　' + tr.base : '');
   $('score').textContent = r.score;
@@ -251,6 +238,6 @@ $('demoBtn').addEventListener('click', () => { // 0.44秒の滞空で縦2回転�
 
 // ---- 起動
 $('soundBtn').textContent = st.sound ? '音あり' : '音なし';
-renderWho(); renderBattle(); face.reset(restExpr());
+renderWho(); renderBattle(); face.reset();
 if (!st.intro) $('intro').hidden = false;
 else $('state').textContent = '指マークを1回タップ（センサーの許可）';
