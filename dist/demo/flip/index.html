@@ -13,28 +13,28 @@
 <link rel="manifest" href="manifest.webmanifest">
 <style>
 /* 見た目は仮。仕組みの確認用（デザインは後で作り直す） */
-:root{--bg:#111;--fg:#f2f2f2;--sub:#9a9a9a;--line:#3a3a3a;--on:#ffd23f;--warn:#ff7a59;color-scheme:dark}
+:root{--pt:max(12px,calc(env(safe-area-inset-top,0px) + 8px));--pb:max(16px,calc(env(safe-area-inset-bottom,0px) + 10px));--bg:#111;--fg:#f2f2f2;--sub:#9a9a9a;--line:#3a3a3a;--on:#ffd23f;--warn:#ff7a59;color-scheme:dark}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;margin:0;overflow:hidden}
 body{position:fixed;inset:0;background:var(--bg);color:var(--fg);font-family:"Hiragino Sans","Noto Sans JP",sans-serif;line-height:1.5;
   -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none;overscroll-behavior:none}
-.pad{position:fixed;width:84px;height:104px;border:2px solid var(--line);border-radius:42px 42px 34px 34px;z-index:2}
+.pad{position:fixed;width:84px;height:88px;border:2px solid var(--line);border-radius:42px 42px 34px 34px;z-index:2}
 .pad.side{width:64px;height:96px;border-radius:32px}
 .pad.on{border-color:var(--on);background:rgba(255,210,63,.18)}
 .pad.target{border-color:var(--on);border-style:dashed}
-.p0,.p1,.p2{top:calc(env(safe-area-inset-top,0px) + 54px)}
-.p4,.p5,.p6{bottom:calc(env(safe-area-inset-bottom,0px) + 44px);transform:rotate(180deg)}
+.p0,.p1,.p2{top:var(--pt)}
+.p4,.p5,.p6{bottom:var(--pb);transform:rotate(180deg)}
 .p0,.p6{left:14px}.p2,.p4{right:14px}
 .p1,.p5{left:calc(50% - 42px)}
 .p3{right:8px;top:calc(50% - 48px)}.p7{left:8px;top:calc(50% - 48px)}
-#center{position:fixed;left:80px;right:80px;top:calc(env(safe-area-inset-top,0px) + 172px);bottom:calc(env(safe-area-inset-bottom,0px) + 162px);
+#center{position:fixed;left:80px;right:80px;top:calc(var(--pt) + 98px);bottom:calc(var(--pb) + 98px);
   display:flex;flex-direction:column;gap:6px;overflow:hidden;font-size:13px;z-index:1}
 body.flying #center{visibility:hidden}
 body.flying .pad{opacity:.35}
 #who{color:var(--sub);font-size:12px}
 #state{color:var(--on);font-weight:700;min-height:1.5em}
 #state.err{color:var(--warn)}
-#faceCv{width:100%;max-width:240px;aspect-ratio:1;display:block;border-radius:8px;align-self:center}
+#faceCv{flex:1 1 0;min-height:0;max-height:300px;max-width:100%;aspect-ratio:1;display:block;border-radius:8px;align-self:center}
 #name,#tier,#score{display:none}
 #name{font-size:21px;font-weight:800;line-height:1.25;overflow-wrap:anywhere}
 #tier{color:var(--on);font-weight:700;font-size:12px;min-height:1.2em}
@@ -43,7 +43,9 @@ body.flying .pad{opacity:.35}
 #score{font-size:30px;font-weight:800;color:var(--on);font-variant-numeric:tabular-nums;line-height:1.1}
 #stats,#flags,#battle{font-size:11px;color:var(--sub)}
 #flags{color:var(--warn)}
-.btns{display:flex;flex-direction:column;gap:6px;margin-top:auto}
+.btns{display:flex;flex-direction:column;gap:6px;flex:none}
+#who,#state,#stats,#flags,#battle{flex:none}
+#stats{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 button,a.btn{font:inherit;font-weight:700;font-size:13px;color:var(--bg);background:var(--on);border:0;border-radius:6px;padding:9px 8px;text-align:center;text-decoration:none;display:block;width:100%;touch-action:manipulation}
 button.ghost{background:transparent;color:var(--fg);border:1px solid var(--line);font-weight:600;font-size:12px;padding:6px}
 .row{display:flex;gap:6px}
@@ -79,8 +81,8 @@ pre{white-space:pre-wrap;color:var(--sub);font-size:11px;margin:0;font-family:ui
   <div class="btns">
     <a id="xBtn" class="btn" target="_blank" rel="noopener" hidden>画像つきで投稿</a>
     <button id="acceptBtn" type="button" hidden>対戦を受ける</button>
-    <button id="vsBtn" type="button">対戦を申し込む（3投）</button>
     <div class="row">
+      <button id="vsBtn" class="ghost" type="button">対戦</button>
       <button id="soundBtn" class="ghost" type="button">音：オン</button>
       <button id="debugBtn" class="ghost" type="button">調整</button>
     </div>

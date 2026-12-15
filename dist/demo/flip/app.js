@@ -118,7 +118,7 @@ function onResult(r) {
   $('name').textContent = tr.name;
   $('tier').textContent = TIER_LABEL[tr.tier] + (tr.tier !== 'normal' ? '　' + tr.base : '');
   $('score').textContent = r.score;
-  $('stats').textContent = (r.hold != null && !r.floor ? HOLDN[r.hold] + '・' + AXN[r.dom] + '回転　' : '') + (turn ? turn + '　' : '') + r.totalRev.toFixed(1) + '回転　最高' + r.peakRps.toFixed(1) + '回転/秒　' + (r.floor ? r.durS.toFixed(1) + '秒' : r.hand ? '手元' : '滞空' + r.airS.toFixed(2) + '秒・約' + Math.round(r.heightM * 100) + 'cm') + (r.clean ? '　ピタ' : '') + (r.combo >= 2 ? '　コンボ' + r.combo : '');
+  $('stats').textContent = (r.hold != null && !r.floor ? HOLDN[r.hold] + '・' + AXN[r.dom] + '回転　' : '') + (turn ? turn + '　' : '') + r.totalRev.toFixed(1) + '回転　最高' + r.peakRps.toFixed(1) + '回転/秒　' + (r.floor ? r.durS.toFixed(1) + '秒' : r.hand ? '手元' : '滞空' + r.airS.toFixed(2) + '秒') + (r.clean ? '　ピタ' : '') + (r.combo >= 2 ? '　コンボ' + r.combo : '');
   $('flags').textContent = (r.hand ? '参考記録（手元）' : r.floor ? '置き回し（別枠）' : '') + (r.sat ? '　センサーの計測上限に達しました' : '');
   $('xBtn').hidden = false;
   shareText = '【' + tr.name + '】' + r.score + '点' + (r.combo >= 2 ? '（' + r.combo + 'コンボ）' : '') + '｜スマホフリップ #スマホフリップ';
@@ -226,7 +226,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 $('introBtn').addEventListener('click', () => { st.intro = true; save(); $('intro').hidden = true; enableMotion(); });
 $('vsBtn').addEventListener('click', () => { battle = { target: null, scores: [] }; renderBattle(); });
 $('acceptBtn').addEventListener('click', () => { battle = { target: challenge, scores: [] }; renderBattle(); });
-$('soundBtn').addEventListener('click', () => { st.sound = !st.sound; save(); $('soundBtn').textContent = '音：' + (st.sound ? 'オン' : 'オフ'); });
+$('soundBtn').addEventListener('click', () => { st.sound = !st.sound; save(); $('soundBtn').textContent = st.sound ? '音あり' : '音なし'; });
 $('beClose').addEventListener('click', () => { $('battleEnd').hidden = true; renderBattle(); });
 async function copy(btn, text, done) {
   try { await navigator.clipboard.writeText(text); btn.textContent = done; }
@@ -250,7 +250,7 @@ $('demoBtn').addEventListener('click', () => { // 0.44秒の滞空で縦2回転�
 });
 
 // ---- 起動
-$('soundBtn').textContent = '音：' + (st.sound ? 'オン' : 'オフ');
+$('soundBtn').textContent = st.sound ? '音あり' : '音なし';
 renderWho(); renderBattle(); face.reset(restExpr());
 if (!st.intro) $('intro').hidden = false;
 else $('state').textContent = '指マークを1回タップ（センサーの許可）';
