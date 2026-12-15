@@ -40,6 +40,7 @@ export function evaluate(raw, cfg = CFG) {
   const n = Math.max(0.5, Math.round(rev[dom] * 2) / 2);
   const cork = rev[order[1]] >= 1;
   const chaos = rev[order[2]] >= 0.5;
+  const twist = rev[order[1]];                      // 2つ目の軸の回転数（ひねりの量）
   const purity = cork || chaos ? 'none' : off <= cfg.pureMax ? 'pure' : off <= cfg.cleanMax ? 'clean' : 'none';
   const floor = !!raw.floor;                       // 床に置いて回した
   const tLand = raw.clean ? raw.tTouch : raw.tStop;
@@ -47,13 +48,21 @@ export function evaluate(raw, cfg = CFG) {
   const hand = !floor && airS < cfg.minAirS;
   const durS = Math.max((raw.tStop - raw.t0) / 1000, 0.05);
   return {
-    rev, dir: raw.ang.map(a => a / 360), dirSign: Math.sign(raw.ang[dom]), dom, n, off, totalRev, cork, chaos, floor, durS,
+    rev, dir: raw.ang.map(a => a / 360), dirSign: Math.sign(raw.ang[dom]), dom, n, off, totalRev, cork, chaos, twist, floor, durS,
     purity: floor ? 'none' : purity,
     airS, hand, heightM: G * airS * airS / 8,
     peakRps: raw.peak / 360, avgRps: totalRev / durS,
     sat: raw.sat, clean: raw.clean, official: !hand && !floor,   // clean＝同じ指マークでのピタ。落として終わるのは普通の記録
     padStart: raw.padStart, padCatch: raw.padCatch, hold: raw.hold == null ? null : raw.hold
   };
+}
+
+// ひねり: 半回転×1.15、1回転×1.3、2回転×1.6、3軸すべて×1.8
+export function twistMul(r) {
+  if (r.floor) return 1;
+  if (r.chaos) return 1.8;
+  const t = r.twist == null ? (r.cork ? 1 : 0) : r.twist;
+  return t >= 2 ? 1.6 : t >= 1 ? 1.3 : t >= 0.5 ? 1.15 : 1;
 }
 
 // スコア。高さは 50cm で頭打ち（高く投げるほど得、にしない）
@@ -66,7 +75,7 @@ export function scoreOf(r, combo, cfg = CFG) {
     * (1 + h * 3)
     * (1 + Math.max(0, r.avgRps - 1) * 0.2)
     * pur
-    * (r.cork ? 1.3 : 1)
+    * twistMul(r)
     * (r.clean ? 1.5 : 1)          // ピタ
     * (r.official ? comboMul : 1)
     * (r.floor ? 0.3 : 1);         // 置き回しは回転数が稼ぎやすいので控えめ
