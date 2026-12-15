@@ -12,7 +12,7 @@ const baseUrl = () => PUBLIC_URL || (location.origin + location.pathname);
 
 // ---- 保存データ（端末内。個人の記録数値と技名だけ）
 const fresh = () => ({ v: 1, xp: 0, count: 0, official: 0, best: null, bestCombo: 0, comboThrows: 0, axis: [0, 0, 0],
-  pure: 0, cork: 0, mach: 0, hand: 0, drops: 0, pita: 0, floor: 0, bestFloor: null, collected: {}, history: [], sound: true, intro: false, day: '', dayCount: 0, axisMap: 'xyz', cfg: {} });
+  pure: 0, cork: 0, mach: 0, hand: 0, drops: 0, pita: 0, floor: 0, bestFloor: null, hold: [0, 0, 0], collected: {}, history: [], sound: true, intro: false, day: '', dayCount: 0, axisMap: 'xyz', cfg: {} });
 let st = fresh();
 try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v === 1) st = Object.assign(fresh(), s); } catch (e) {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
@@ -46,6 +46,7 @@ function renderBattle() {
   $('vsBtn').hidden = !!battle;
 }
 const AXN = ['縦', '横', '水平'];
+const HOLDN = ['縦持ち', '横持ち', '平持ち'];
 const STATE_TEXT = { idle: '指マークに親指を置く', arming: 'そのまま', ready: 'レディ　投げて離す', flight: '', settle: '' };
 function onState(state, info) {
   document.body.classList.toggle('flying', state === 'flight' || state === 'settle');
@@ -76,7 +77,7 @@ const logs = [];
 function onResult(r) {
   const today = new Date().toISOString().slice(0, 10);
   if (st.day !== today) { st.day = today; st.dayCount = 0; }
-  const box = { hour: new Date().getHours(), sessionMin: Math.floor((Date.now() - sessionStart) / 60000), count: st.count, dayCount: st.dayCount, pad: r.padStart, ms: Math.round(now() * 1000) + Date.now() };
+  const box = { hour: new Date().getHours(), sessionMin: Math.floor((Date.now() - sessionStart) / 60000), count: st.count, dayCount: st.dayCount, pad: r.padStart + '/' + r.hold, ms: Math.round(now() * 1000) + Date.now() };
   const tr = nameTrick(r, box);
   // 記録
   st.count++; st.dayCount++; st.xp += r.official ? 2 : 1; st.axis[r.dom]++;
@@ -86,6 +87,7 @@ function onResult(r) {
   if (r.avgRps >= 3) st.mach++;
   if (r.hand) st.hand++;
   if (r.clean) st.pita = (st.pita || 0) + 1;
+  if (r.hold != null) st.hold[r.hold]++;
   if (r.floor) { st.floor = (st.floor || 0) + 1; if (!st.bestFloor || r.totalRev > st.bestFloor) st.bestFloor = Math.round(r.totalRev * 10) / 10; }
   if (r.combo >= 2) st.comboThrows++;
   if (r.combo > st.bestCombo) st.bestCombo = r.combo;
@@ -102,7 +104,7 @@ function onResult(r) {
   $('name').textContent = tr.name;
   $('tier').textContent = TIER_LABEL[tr.tier] + (tr.tier !== 'normal' ? '　' + tr.base : '');
   $('score').textContent = r.score;
-  $('stats').textContent = (turn ? turn + '　' : '') + r.totalRev.toFixed(1) + '回転　最高' + r.peakRps.toFixed(1) + '回転/秒　' + (r.floor ? r.durS.toFixed(1) + '秒' : r.hand ? '手元' : '滞空' + r.airS.toFixed(2) + '秒・約' + Math.round(r.heightM * 100) + 'cm') + (r.clean ? '　ピタ' : '') + (r.combo >= 2 ? '　コンボ' + r.combo : '');
+  $('stats').textContent = (r.hold != null && !r.floor ? HOLDN[r.hold] + '・' + AXN[r.dom] + '回転　' : '') + (turn ? turn + '　' : '') + r.totalRev.toFixed(1) + '回転　最高' + r.peakRps.toFixed(1) + '回転/秒　' + (r.floor ? r.durS.toFixed(1) + '秒' : r.hand ? '手元' : '滞空' + r.airS.toFixed(2) + '秒・約' + Math.round(r.heightM * 100) + 'cm') + (r.clean ? '　ピタ' : '') + (r.combo >= 2 ? '　コンボ' + r.combo : '');
   $('flags').textContent = (r.hand ? '参考記録（手元）' : r.floor ? '置き回し（別枠）' : '') + (r.sat ? '　センサーの計測上限に達しました' : '');
   $('xBtn').hidden = false;
   shareText = '【' + tr.name + '】' + r.score + '点' + (r.combo >= 2 ? '（' + r.combo + 'コンボ）' : '') + '｜スマホフリップ #スマホフリップ';
@@ -178,7 +180,9 @@ function onMotion(e) {
   const amag = ag && ag.x != null ? Math.hypot(ag.x, ag.y, ag.z) : null;
   const t = now();
   const flat = amag != null && Math.abs(ag.z) > 8.5 && amag < 11.5;   // 平らに置かれている
-  session.motion(t, rx, ry, rz, amag, flat);
+  let hold = null;
+  if (ag && ag.x != null) { const ax = Math.abs(ag.x), ay = Math.abs(ag.y), az = Math.abs(ag.z); hold = az > ax && az > ay ? 2 : ay >= ax ? 0 : 1; }
+  session.motion(t, rx, ry, rz, amag, flat, hold);
   if (!$('debug').hidden && t - lastRaw > 200) {
     lastRaw = t;
     $('raw').textContent = '回転速度 横軸 ' + rx.toFixed(0) + ' / 縦軸 ' + ry.toFixed(0) + ' / 画面軸 ' + rz.toFixed(0) + ' 度/秒\n加速度 ' + (amag == null ? '取得なし' : amag.toFixed(1) + ' m/s²') + '　受信 ' + events + ' 件　状態 ' + session.state;

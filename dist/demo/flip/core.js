@@ -48,7 +48,7 @@ export function evaluate(raw, cfg = CFG) {
     airS, hand, heightM: G * airS * airS / 8,
     peakRps: raw.peak / 360, avgRps: totalRev / durS,
     sat: raw.sat, clean: raw.clean, official: !hand && !floor,   // clean＝同じ指マークでのピタ。落として終わるのは普通の記録
-    padStart: raw.padStart, padCatch: raw.padCatch
+    padStart: raw.padStart, padCatch: raw.padCatch, hold: raw.hold == null ? null : raw.hold
   };
 }
 
@@ -74,7 +74,7 @@ export class Session {
   constructor(cfg, hooks) {
     this.cfg = cfg; this.hooks = hooks || {};
     this.state = 'idle'; this.lastT = null; this.acc = null;
-    this.held = null; this.combo = 0; this.prev = null; this.floor = false; this.samples = [];
+    this.held = null; this.combo = 0; this.prev = null; this.floor = false; this.hold = null; this.samples = [];
   }
   set(state, info) { this.state = state; if (this.hooks.onState) this.hooks.onState(state, info || {}); }
   startAcc(t) {
@@ -96,7 +96,7 @@ export class Session {
       this.lastTouch.up = t;
     }
   }
-  motion(t, rx, ry, rz, amag, flat) {
+  motion(t, rx, ry, rz, amag, flat, hold) { // hold：0=縦持ち 1=横持ち 2=平持ち（レディ中の重力の向き）
     const c = this.cfg;
     const dt = this.lastT == null ? 0 : Math.min(Math.max((t - this.lastT) / 1000, 0), 0.05);
     this.lastT = t;
@@ -116,6 +116,7 @@ export class Session {
     } else if (this.state === 'arming') {
       if (t - this.armT >= c.armMs) { this.acc = null; this.set('ready', this.readyInfo(this.armPad)); }
     } else if (this.state === 'ready') {
+      if (hold != null && !this.acc) this.hold = hold;   // 回し始める直前の持ち方を覚えておく
       if (!this.acc) { if (w > c.startRate) this.startAcc(t); }
       else {
         integrate();
@@ -148,7 +149,7 @@ export class Session {
     const raw = {
       t0: a.t0, ang: a.ang, abs: a.abs, total: a.total, peak: a.peak, sat: a.sat,
       tRelease: this.tRelease, tStop: this.tStop, tTouch: clean ? lt.t : null, clean,
-      padStart: this.armPad, padCatch: clean ? lt.pad : null, floor: this.floor
+      padStart: this.armPad, padCatch: clean ? lt.pad : null, floor: this.floor, hold: this.floor ? 2 : (this.hold == null ? null : this.hold)
     };
     const samples = this.samples; this.acc = null; this.floor = false;
     if (a.total / 360 < (raw.floor ? c.floorMinRev : c.minRev)) { this.afterFinish(t, clean, lt); return; } // 回転が足りない：技にしない
