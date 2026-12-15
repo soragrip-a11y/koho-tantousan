@@ -11,6 +11,8 @@ html,body{margin:0;height:100%;background:#0b0b0d;overflow:hidden;touch-action:n
 canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 #bar{position:fixed;left:0;right:0;bottom:max(14px,calc(env(safe-area-inset-bottom) + 8px));display:flex;gap:8px;justify-content:center;font:600 14px/1 -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif}
 #bar button{appearance:none;border:1px solid #55554f;background:rgba(17,17,17,.72);color:#f4f4f0;border-radius:999px;padding:11px 16px;font:inherit}
+#share{display:none;position:fixed;left:50%;transform:translateX(-50%);bottom:max(68px,calc(env(safe-area-inset-bottom) + 62px));appearance:none;border:0;background:#ffd23f;color:#111;border-radius:999px;padding:14px 34px;font:700 16px/1 -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif}
+#share.on{display:block}
 #bar button.on{border-color:#ffd23f;color:#ffd23f}
 #start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(11,11,13,.86);color:#f4f4f0;font:600 16px/1.6 -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;text-align:center;padding:24px}
 #start button{appearance:none;border:0;background:#ffd23f;color:#111;border-radius:999px;padding:15px 30px;font:700 17px/1 inherit}
@@ -23,6 +25,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 <canvas id="gl"></canvas>
 <div id="msg"></div>
 <div id="cnt"></div>
+<button id="share">シェアする</button>
 <div id="bar">
   <button id="prev">＜</button>
   <button id="again">もう一度</button>
@@ -42,7 +45,7 @@ const msg = document.getElementById('msg');
 const VS = 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}';
 const FS = `
 precision highp float;
-uniform vec2 R; uniform vec2 C; uniform vec2 T; uniform float time; uniform float legend; uniform float holo; uniform float dim;
+uniform vec2 R; uniform vec2 C; uniform vec2 T; uniform float time; uniform float legend; uniform float holo; uniform float dim; uniform float flip; uniform sampler2D back;
 uniform float sc; uniform float rot; uniform float flash; uniform vec2 shake; uniform float burst;
 uniform sampler2D bg, mid, fg, ui;
 vec3 hsv(float h){ return clamp(abs(fract(h+vec3(0.,2./3.,1./3.))*6.-3.)-1.,0.,1.); }
@@ -62,6 +65,9 @@ void main(){
   vec2 px = f - R*.5 - shake;
   float cr = cos(rot), sr = sin(rot);
   px = vec2(cr*px.x + sr*px.y, -sr*px.x + cr*px.y) / sc;
+  float cfl = cos(flip*3.14159265);
+  px.x /= max(abs(cfl), .03);
+  float front = step(0., cfl);
   vec2 p = px / C;
   float w = 1. + .10*(p.x*T.x + p.y*T.y);
   vec2 q = p / w;                    // card space, -1..1 inside the card
@@ -84,11 +90,13 @@ void main(){
   // art uv (art is 3:4, cover the card)
   vec2 a = q*.5; a.x *= (C.x/C.y)/.75;
   vec2 ub = a/mix(1.,1.14,holo) + .5 - T*vec2(.034,.028)*holo;
-  vec2 um = a/1.03 + .5 - T*vec2(.007,.006);
+  // hero pops out of the card: bigger than the frame and nearer than the card plane
+  float pop = mix(1.03, 1.26, smoothstep(.55,1.,burst)*holo);
+  vec2 um = a/pop + .5 + T*vec2(.026,.022)*holo;
   vec3 cb = texture2D(bg, clamp(ub,0.,1.)).rgb;
   // push the far plate back so the hero separates from it
   cb = mix(cb, cb*vec3(.62,.66,.86), dim);
-  vec4 cm = texture2D(mid, um) * inb(um);
+  vec4 cm = texture2D(mid, um) * inb(um) * front;
   float lumB = dot(cb, vec3(.3,.59,.11));
 
   // rainbow foil on the far plate
@@ -106,16 +114,18 @@ void main(){
   art = mix(art, art*.55 + hsv(ang*.5 + time*.03)*.55, legend*.45);
 
   // hero with a soft drop shadow on the plate
-  float shA = texture2D(mid, um + vec2(.012,.016)).a * inb(um);
-  art *= 1. - .38*shA;
-  // rim light on the hero that follows the tilt
-  float edge = cm.a * (1. - texture2D(mid, um - T*vec2(.010,.008)).a);
-  vec3 hero = cm.rgb + (vec3(1.,.8,.4) + rb*.5)*edge*.3;
-  art = mix(art, hero, cm.a);
+  vec2 us = um - vec2(.020,.026) - T*vec2(.012,.010);
+  float shA = texture2D(mid, us).a * inb(us) * front;
+  art *= 1. - .45*shA;
 
   // moving light bar
   float band = exp(-pow((q.x*.7 + q.y - (T.x*1.7 - T.y*1.7))*2.3, 2.));
   art += band * mix(vec3(1.,.93,.78), rb, .35) * .20;
+
+  // back face: details drawn on a 2D canvas, with a little foil on the bright parts
+  vec4 bk = texture2D(back, q*.5 + .5);
+  vec3 ba = bk.rgb + rb*(.10 + .22*legend)*holo*smoothstep(.45,1.,dot(bk.rgb,vec3(.33))) + band*.08;
+  art = mix(ba, art, front);
 
   // metallic frame
   float m = .5 + .5*sin((q.x*1.3 - q.y*.9)*5. + T.x*5. - T.y*4.);
@@ -127,6 +137,12 @@ void main(){
 
   col = mix(col, art, inCard);
 
+  // hero over the frame and past the card edge, with a shadow on whatever is behind it
+  col *= 1. - .40*shA*(1.-inCard)*halo;
+  float edge = cm.a * (1. - texture2D(mid, um - T*vec2(.010,.008)).a);
+  vec3 hero = cm.rgb + (vec3(1.,.8,.4) + rb*.5)*edge*.3 + band*.10;
+  col = mix(col, hero, cm.a);
+
   // near layer: bigger than the card, so the debris leaves the frame
   vec2 af = p*.5; af.x *= (C.x/C.y)/.75;
   vec2 uf = af/(1.52*burst) + .5 + T*vec2(.085,.07);
@@ -134,11 +150,11 @@ void main(){
   vec4 cf = texture2D(fg, uf) * inb(uf) * ef.x * ef.y;
   float shF = texture2D(fg, uf - vec2(.014,.018)).a * inb(uf - vec2(.014,.018));
   col *= 1. - .30*shF*(1.-cf.a);
-  col = mix(col, cf.rgb*1.05, cf.a * smoothstep(.55,1.,burst));
+  col = mix(col, cf.rgb*1.05, cf.a * smoothstep(.55,1.,burst) * mix(.30,1.,front));
 
   // name plate on top, so the trick name is never covered by debris
   vec2 uu = q*.5 + .5 - T*.003;
-  vec4 cu = texture2D(ui, uu) * inb(uu) * inCard * (1.-frame);
+  vec4 cu = texture2D(ui, uu) * inb(uu) * inCard * (1.-frame) * front;
   col = mix(col, cu.rgb + rb*.35*holo*smoothstep(.55,1.,dot(cu.rgb,vec3(.33)))*(.4+.6*band), cu.a);
 
   col += flash;
@@ -152,7 +168,7 @@ gl.linkProgram(pr); gl.useProgram(pr);
 const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
 gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
 const la = gl.getAttribLocation(pr, 'a'); gl.enableVertexAttribArray(la); gl.vertexAttribPointer(la, 2, gl.FLOAT, false, 0, 0);
-const U = {}; ['R', 'C', 'T', 'time', 'legend', 'holo', 'dim', 'sc', 'rot', 'flash', 'shake', 'burst', 'bg', 'mid', 'fg', 'ui'].forEach(n => U[n] = gl.getUniformLocation(pr, n));
+const U = {}; ['R', 'C', 'T', 'time', 'legend', 'holo', 'dim', 'flip', 'back', 'sc', 'rot', 'flash', 'shake', 'burst', 'bg', 'mid', 'fg', 'ui'].forEach(n => U[n] = gl.getUniformLocation(pr, n));
 
 function tex(unit, src) {
   const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t);
@@ -166,30 +182,30 @@ function load(src) { return new Promise((ok, ng) => { const i = new Image(); i.o
 
 // cards: gold and legend have three layers (bg / mid / fg), silver is a single flat image
 const CARDS = [
-  { id: 'tornado', tier: 'gold', dim: .55, name: ['トルネード', 'バックサイド720'] },
-  { id: 'typhoon', tier: 'gold', name: ['タイフーン', 'フロントサイド1080'] },
-  { id: 'maelstrom', tier: 'gold', name: ['メイルストロム', 'バックサイド900'] },
-  { id: 'wheelspider', tier: 'gold', name: ['ホイールスパイダー', 'トリプルキックフリップ'] },
-  { id: 'jupiter', tier: 'gold', name: ['ジュピター', 'トリプルフロントフリップ'] },
-  { id: 'falcon', tier: 'gold', name: ['ファルコン', 'ダブルバックフリップ'] },
-  { id: 'flagella', tier: 'gold', name: ['フラジェラ', 'クワッドキックフリップ'] },
-  { id: 'atpsynthase', tier: 'gold', name: ['ATPシンターゼ', 'ダブルコーク1080'] },
-  { id: 'griffon', tier: 'gold', name: ['グリフォン', 'ロデオ720'] },
-  { id: 'magnetar', tier: 'gold', name: ['マグネター', 'マックツイスト'] },
-  { id: 'galaxy', tier: 'gold', name: ['ギャラクシー', 'フロントサイド1440'] },
-  { id: 'pulsar', tier: 'legend', name: ['パルサー'], fact: '知られている中で最も速く回る星' },
-  { id: 'earth', tier: 'legend', name: ['ジ・アース'], fact: '46億年、止まらず回り続けている' },
-  { id: 'whirlwind', tier: 'silver', name: ['ワールウィンド', 'フロントサイド540'] },
-  { id: 'whirlpool', tier: 'silver', name: ['ワールプール', 'バックサイド540'] },
-  { id: 'cyclone', tier: 'silver', name: ['サイクロン', 'フロントサイド720'] },
-  { id: 'spiral', tier: 'silver', name: ['スパイラル', 'コーク540'] },
-  { id: 'dolphin', tier: 'silver', name: ['ドルフィン', 'ダブルフロントフリップ'] },
-  { id: 'mapleseed', tier: 'silver', name: ['メープルシード', 'バリアルフリップ'] },
-  { id: 'tumbleweed', tier: 'silver', name: ['タンブルウィード', 'ダブルキックフリップ'] },
-  { id: 'pillbug', tier: 'silver', name: ['ピルバグ', 'ダブルヒールフリップ'] },
-  { id: 'grandma', tier: 'silver', name: ['グランマ', 'バックサイド360'] },
-  { id: 'nobody', tier: 'silver', name: ['ノーバディ', 'フロントサイド180'] },
-  { id: 'kaitenzushi', tier: 'silver', name: ['カイテンズシ', 'フロントサイド900'] },
+  { id: 'tornado', desc: "積乱雲の下にできる、細く激しい空気の渦。", rare: "激レア・出現率1%", tr: [2, 2, "バックサイド（左回り）"], tier: 'gold', dim: .55, name: ['トルネード', 'バックサイド720'] },
+  { id: 'typhoon', desc: "熱帯の海で生まれる巨大な渦。北半球では反時計回りに回る。", rare: "激レア・出現率1%", tr: [2, 3, "フロントサイド（右回り）"], tier: 'gold', name: ['タイフーン', 'フロントサイド1080'] },
+  { id: 'maelstrom', desc: "潮の流れがぶつかってできる大きな渦。", rare: "激レア・出現率1%", tr: [2, 2.5, "バックサイド（左回り）"], tier: 'gold', name: ['メイルストロム', 'バックサイド900'] },
+  { id: 'wheelspider', desc: "砂丘を側転のように転がって逃げるクモ。", rare: "激レア・出現率1%", tr: [1, 3, "キックフリップ（右へ）"], tier: 'gold', name: ['ホイールスパイダー', 'トリプルキックフリップ'] },
+  { id: 'jupiter', desc: "太陽系でいちばん速く自転する惑星。1日は約10時間。", rare: "激レア・出現率1%", tr: [0, 3, "フロントフリップ（前へ）"], tier: 'gold', name: ['ジュピター', 'トリプルフロントフリップ'] },
+  { id: 'falcon', desc: "ハヤブサ。急降下の速さは鳥の中で最速。", rare: "激レア・出現率1%", tr: [0, 2, "バックフリップ（後ろへ）"], tier: 'gold', name: ['ファルコン', 'ダブルバックフリップ'] },
+  { id: 'flagella', desc: "細菌のしっぽ。モーターのように回って進む。", rare: "超激レア・出現率0.1%", tr: [1, 4, "キックフリップ（右へ）"], tier: 'gold', name: ['フラジェラ', 'クワッドキックフリップ'] },
+  { id: 'atpsynthase', desc: "体じゅうの細胞の中で、今も回っている酵素。", rare: "超激レア・出現率0.1%", tr: [0, 3, "縦回転＋水平回転"], tier: 'gold', name: ['ATPシンターゼ', 'ダブルコーク1080'] },
+  { id: 'griffon', desc: "いちばん高く飛んだ記録を持つ鳥、マダラハゲワシ。", rare: "超激レア・出現率0.1%", tr: [0, 2, "縦回転＋水平回転"], tier: 'gold', name: ['グリフォン', 'ロデオ720'] },
+  { id: 'magnetar', desc: "とてつもなく強い磁場を持って回る星。", rare: "超激レア・出現率0.1%", tr: [0, 2.5, "3つの軸すべて"], tier: 'gold', name: ['マグネター', 'マックツイスト'] },
+  { id: 'galaxy', desc: "星の大集団。億年単位でゆっくり回っている。", rare: "超激レア・出現率0.1%", tr: [2, 4, "フロントサイド（右回り）"], tier: 'gold', name: ['ギャラクシー', 'フロントサイド1440'] },
+  { id: 'pulsar', desc: "知られている中で最も速く回る種類の星。", rare: "レジェンド・10万回に1回", tr: [2, 5.5, "計測の限界"], tier: 'legend', name: ['パルサー'], fact: '知られている中で最も速く回る星' },
+  { id: 'earth', desc: "46億年、止まらず回り続けている。約24時間で1回転。", rare: "レジェンド・10万回に1回", tr: [2, 1, "止まらない"], tier: 'legend', name: ['ジ・アース'], fact: '46億年、止まらず回り続けている' },
+  { id: 'whirlwind', desc: "晴れた日に地面から立ちのぼる小さな渦。", rare: "レア・出現率10%", tr: [2, 1.5, "フロントサイド（右回り）"], tier: 'silver', name: ['ワールウィンド', 'フロントサイド540'] },
+  { id: 'whirlpool', desc: "潮の満ち引きで海峡にできる渦。", rare: "レア・出現率10%", tr: [2, 1.5, "バックサイド（左回り）"], tier: 'silver', name: ['ワールプール', 'バックサイド540'] },
+  { id: 'cyclone', desc: "低気圧のまわりを回る雲の渦。", rare: "レア・出現率10%", tr: [2, 2, "フロントサイド（右回り）"], tier: 'silver', name: ['サイクロン', 'フロントサイド720'] },
+  { id: 'spiral', desc: "巻き貝やつるに見られる、自然の渦巻き。", rare: "レア・出現率10%", tr: [0, 1.5, "縦回転＋水平回転"], tier: 'silver', name: ['スパイラル', 'コーク540'] },
+  { id: 'dolphin', desc: "ハシナガイルカ。ジャンプしながら何回転もする。", rare: "レア・出現率10%", tr: [0, 2, "フロントフリップ（前へ）"], tier: 'silver', name: ['ドルフィン', 'ダブルフロントフリップ'] },
+  { id: 'mapleseed', desc: "かえでの種。回りながらゆっくり落ちる。", rare: "レア・出現率10%", tr: [1, 1, "横回転＋水平回転"], tier: 'silver', name: ['メープルシード', 'バリアルフリップ'] },
+  { id: 'tumbleweed', desc: "枯れて丸まり、風に転がって種をまく草。", rare: "レア・出現率10%", tr: [1, 2, "キックフリップ（右へ）"], tier: 'silver', name: ['タンブルウィード', 'ダブルキックフリップ'] },
+  { id: 'pillbug', desc: "ダンゴムシ。丸まって身を守る。", rare: "レア・出現率10%", tr: [1, 2, "ヒールフリップ（左へ）"], tier: 'silver', name: ['ピルバグ', 'ダブルヒールフリップ'] },
+  { id: 'grandma', desc: "理由は不明。本人は楽しそう。", rare: "レア・出現率10%", tr: [2, 1, "バックサイド（左回り）"], tier: 'silver', name: ['グランマ', 'バックサイド360'] },
+  { id: 'nobody', desc: "誰が描いたのか、誰を描いたのか、分からない。", rare: "レア・出現率10%", tr: [2, 0.5, "フロントサイド（右回り）"], tier: 'silver', name: ['ノーバディ', 'フロントサイド180'] },
+  { id: 'kaitenzushi', desc: "回りすぎた。", rare: "レア・出現率10%", tr: [2, 2.5, "フロントサイド（右回り）"], tier: 'silver', name: ['カイテンズシ', 'フロントサイド900'] },
 ];
 const TIER = { silver: { label: 'SILVER', col: '#dfe6ee' }, gold: { label: 'GOLD', col: '#ffd23f' }, legend: { label: 'LEGEND', col: '#ffffff' } };
 let uiTex = null;
@@ -211,6 +227,46 @@ function drawUi(card) {
   if (uiTex) gl.deleteTexture(uiTex);
   uiTex = tex(3, c);
 }
+// back face: redrawn every frame while it is showing, because the phone figure replays the trick
+const backCv = document.createElement('canvas'); backCv.width = 716; backCv.height = 1000;
+const bx = backCv.getContext('2d');
+let backTex = null;
+function wrap(x, txt, maxW) { const out = []; let line = ''; for (const ch of txt) { if (x.measureText(line + ch).width > maxW && !'。、）'.includes(ch)) { out.push(line); line = ch; } else line += ch; } if (line) out.push(line); return out; }
+function phoneFig(x, cx, cy, h, dom, ang) {
+  const w = h * .5, r = h * .09, c = Math.cos(ang);
+  x.save(); x.translate(cx, cy);
+  let backSide = false;
+  if (dom === 2) x.rotate(ang);
+  else if (dom === 0) { x.scale(1, Math.max(.04, Math.abs(c))); backSide = c < 0; }
+  else { x.scale(Math.max(.04, Math.abs(c)), 1); backSide = c < 0; }
+  x.beginPath(); x.roundRect(-w / 2, -h / 2, w, h, r);
+  x.fillStyle = backSide ? '#3a3a40' : '#17171a'; x.fill(); x.lineWidth = 6; x.strokeStyle = '#f4f4f0'; x.stroke();
+  if (backSide) { x.beginPath(); x.arc(-w * .24, -h * .34, w * .10, 0, 7); x.fillStyle = '#f4f4f0'; x.fill(); }
+  else { x.beginPath(); x.roundRect(-w * .16, -h * .44, w * .32, h * .035, h * .02); x.fillStyle = '#f4f4f0'; x.fill(); x.fillStyle = '#ffd23f'; x.fillRect(-w * .30, h * .30, w * .60, h * .03); }
+  x.restore();
+}
+function drawBack(card, now) {
+  const x = bx, F = '-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif', t = TIER[card.tier];
+  x.fillStyle = '#101013'; x.fillRect(0, 0, 716, 1000);
+  x.textBaseline = 'alphabetic'; x.textAlign = 'left';
+  x.fillStyle = t.col; x.font = '800 30px ' + F; x.fillText(t.label, 62, 96);
+  x.fillStyle = '#c9c9c2'; x.font = '600 24px ' + F; x.fillText(card.rare, 62, 134);
+  x.fillStyle = '#ffffff';
+  const fit = (txt, size, y) => { let s = size; do { x.font = '800 ' + s + 'px ' + F; s -= 2; } while (x.measureText(txt).width > 592 && s > 24); x.fillText(txt, 62, y); };
+  fit(card.name[0], 58, 214); if (card.name[1]) fit(card.name[1], 44, 268);
+  x.fillStyle = '#e6e6e0'; x.font = '500 30px ' + F;
+  wrap(x, card.desc, 592).slice(0, 3).forEach((l, i) => x.fillText(l, 62, (card.name[1] ? 328 : 282) + i * 42));
+  // the trick, replayed: spin for 1.5 s, rest, repeat
+  const [dom, turns, dir] = card.tr, cyc = (now / 1000) % 2.5, k = Math.min(1, cyc / 1.5), e = 1 - Math.pow(1 - k, 2.2);
+  x.strokeStyle = '#2c2c31'; x.lineWidth = 2; x.beginPath(); x.roundRect(62, 432, 592, 280, 18); x.stroke();
+  phoneFig(x, 358, 572, 200, dom, e * turns * Math.PI * 2);
+  x.fillStyle = t.col; x.font = '800 40px ' + F; x.textAlign = 'right'; x.fillText('×' + (e * turns).toFixed(1), 630, 694);
+  x.textAlign = 'left'; x.fillStyle = '#9b9b94'; x.font = '600 26px ' + F; x.fillText(['縦回転', '横回転', '水平回転'][dom], 84, 474);
+  const rows = [['向き', dir], ['回転数', turns.toFixed(1) + ' 回転'], ['最高速度', (turns * 2.05).toFixed(1) + ' 回転/秒'], ['スコア', card.score || '12,480']];
+  rows.forEach((r, i) => { const y = 772 + i * 52; x.fillStyle = '#9b9b94'; x.font = '600 27px ' + F; x.textAlign = 'left'; x.fillText(r[0], 62, y); x.fillStyle = '#f4f4f0'; x.font = '700 29px ' + F; x.textAlign = 'right'; x.fillText(r[1], 654, y); x.strokeStyle = '#26262b'; x.lineWidth = 1; x.beginPath(); x.moveTo(62, y + 15); x.lineTo(654, y + 15); x.stroke(); });
+  gl.activeTexture(gl.TEXTURE4);
+  if (!backTex) backTex = tex(4, backCv); else { gl.bindTexture(gl.TEXTURE_2D, backTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, backCv); }
+}
 const clear = document.createElement('canvas'); clear.width = clear.height = 2;
 const slots = [null, null, null];
 function put(unit, src) { if (slots[unit]) gl.deleteTexture(slots[unit]); slots[unit] = tex(unit, src); }
@@ -231,6 +287,8 @@ async function show(i) {
   drawUi(card);
   holoV = card.tier === 'silver' ? 0 : 1; dimV = card.tier === 'silver' ? 0 : (card.dim == null ? .15 : card.dim);
   legendT = card.tier === 'legend' ? 1 : 0; legend = legendT;
+  flipT = 0; flipV = 0; document.getElementById('share').classList.remove('on');
+  drawBack(card, 0);
   ready = true; intro();
 }
 
@@ -261,7 +319,7 @@ function onPtr(e) {
 }
 addEventListener('mousemove', onPtr); cv.addEventListener('touchmove', onPtr, { passive: true });
 
-let legend = 0, legendT = 0, t0 = 0, started = false, ready = false;
+let legend = 0, legendT = 0, t0 = 0, started = false, ready = false, flipT = 0, flipV = 0, shareReq = false;
 function intro() { t0 = performance.now(); }
 function frame(now) {
   requestAnimationFrame(frame);
@@ -270,17 +328,24 @@ function frame(now) {
   if (now - tilt.last > 2500) { tilt.tx = Math.sin(now / 1300) * .55; tilt.ty = Math.cos(now / 1700) * .45; }
   tilt.x += (tilt.tx - tilt.x) * .12; tilt.y += (tilt.ty - tilt.y) * .12;
   legend += (legendT - legend) * .08;
+  flipV += (flipT - flipV) * .16; if (Math.abs(flipT - flipV) < .002) flipV = flipT;
+  if (flipV > .02) drawBack(CARDS[cur], now);
   // entrance: spins in small, slams down, debris bursts out
   const HIT = .62; let sc = 1, rot = 0, flash = 0, sx = 0, sy = 0, burst = 1;
   if (t < HIT) { const k = t / HIT; sc = .16 + .5 * k * k + 1.25 * Math.pow(k, 9); rot = (1 - k) * (1 - k) * 15; burst = .4; }
   else { const k = t - HIT; sc = 1 + .9 * Math.exp(-k * 16); flash = .95 * Math.exp(-k * 9); const a = Math.exp(-k * 7) * C[0] * .09; sx = Math.sin(k * 70) * a; sy = Math.cos(k * 57) * a; burst = .4 + .6 * (1 - Math.exp(-k * 9)); }
-  gl.uniform2f(U.R, W, H); gl.uniform2f(U.C, C[0], C[1]); gl.uniform2f(U.T, tilt.x, tilt.y);
+  // the shared image is the front of the card at a fixed tilt, whatever is on screen right now
+  const shot = shareReq; shareReq = false;
+  if (shot) { sc = 1; rot = 0; flash = 0; sx = 0; sy = 0; burst = 1; }
+  gl.uniform1f(U.flip, shot ? 0 : flipV);
+  gl.uniform2f(U.R, W, H); gl.uniform2f(U.C, C[0], C[1]); gl.uniform2f(U.T, shot ? .28 : tilt.x, shot ? -.18 : tilt.y);
   gl.uniform1f(U.time, now / 1000); gl.uniform1f(U.legend, legend); gl.uniform1f(U.holo, holoV); gl.uniform1f(U.dim, dimV);
   gl.uniform1f(U.sc, sc); gl.uniform1f(U.rot, rot); gl.uniform1f(U.flash, flash); gl.uniform2f(U.shake, sx, sy); gl.uniform1f(U.burst, burst);
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  if (shot) cv.toBlob(sendShare, 'image/jpeg', .9);
 }
 
-gl.uniform1i(U.bg, 0); gl.uniform1i(U.mid, 1); gl.uniform1i(U.fg, 2); gl.uniform1i(U.ui, 3);
+gl.uniform1i(U.bg, 0); gl.uniform1i(U.mid, 1); gl.uniform1i(U.fg, 2); gl.uniform1i(U.ui, 3); gl.uniform1i(U.back, 4);
 const want = new URLSearchParams(location.search).get('c');
 show(Math.max(0, CARDS.findIndex(c => c.id === want)));
 requestAnimationFrame(frame);
@@ -297,9 +362,25 @@ document.getElementById('go').addEventListener('click', async () => {
   started = true; intro();
 });
 document.getElementById('again').addEventListener('click', intro);
+// tap the card to turn it over; a drag only tilts it
+let downAt = null;
+cv.addEventListener('pointerdown', e => { downAt = [e.clientX, e.clientY]; });
+cv.addEventListener('pointerup', e => {
+  if (!downAt || !ready) return; const d = Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]); downAt = null;
+  if (d > 12) return;
+  flipT = flipT ? 0 : 1; document.getElementById('share').classList.toggle('on', !!flipT);
+});
+function shareText() { const c = CARDS[cur]; return c.name.join('・') + '　' + (c.score || '12,480') + '点\n' + TIER[c.tier].label + '（' + c.rare + '）\n#スマホフリップ'; }
+function sendShare(blob) {
+  const text = shareText(), file = blob && new File([blob], 'sumaho-flip-card.jpg', { type: 'image/jpeg' });
+  if (file && navigator.canShare && navigator.canShare({ files: [file] })) navigator.share({ files: [file], text }).catch(() => {});
+  else if (navigator.share) navigator.share({ text }).catch(() => {});
+  else window.open('https://twitter.com/intent/tweet?text=' + encodeURIComponent(text), '_blank');
+}
+document.getElementById('share').addEventListener('click', () => { shareReq = true; });
 document.getElementById('prev').addEventListener('click', () => show(cur - 1));
 document.getElementById('next').addEventListener('click', () => show(cur + 1));
-window.__holo = { tilt, show, intro, CARDS, setTime: (s) => { t0 = performance.now() - s * 1000; } };
+window.__holo = { tilt, show, intro, CARDS, flip: (v) => { flipT = v; flipV = v; document.getElementById('share').classList.toggle('on', !!v); }, shareText, setTime: (s) => { t0 = performance.now() - s * 1000; } };
 </script>
 </body>
 </html>
