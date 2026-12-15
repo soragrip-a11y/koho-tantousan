@@ -49,7 +49,7 @@ function renderBattle() {
 }
 const AXN = ['縦', '横', '水平'];
 const HOLDN = ['縦持ち', '横持ち', '平持ち'];
-const STATE_TEXT = { idle: '指マークに親指を置く', arming: 'そのまま', ready: 'レディ　投げて離す', flight: '', settle: '' };
+const STATE_TEXT = { idle: '帯に親指を置く', arming: 'そのまま', ready: 'レディ　投げて離す', flight: '', settle: '' };
 function onState(state, info) {
   document.body.classList.toggle('flying', state === 'flight' || state === 'settle');
   document.querySelectorAll('.pad').forEach(p => p.classList.remove('on', 'target'));
@@ -204,7 +204,7 @@ function onResult(r) {
   lastView = withUp(rec, { badge: promoted ? 'ホロ版に昇格' : isNew ? 'NEW' : '' });
   // 次に何を狙えばいいかを一言
   const mNow = Math.min(MAXMUL, diffMul(r, tk) * ctx.mul);
-  const TIPS = ['同じ指マークで取ると、レア確率×2', '3回転以上で、レア確率×2', 'ひねりを入れると、レア確率×3', '今日のお題を決めると、その1投はレア確率×3', '同じカードを' + PROMOTE + '枚でホロ版に昇格', '低く投げても点は下がりません'];
+  const TIPS = ['同じ帯か反対側の帯で取ると、レア確率×2', '3回転以上で、レア確率×2', 'ひねりを入れると、レア確率×3', '今日のお題を決めると、その1投はレア確率×3', '同じカードを' + PROMOTE + '枚でホロ版に昇格', '低く投げても点は下がりません'];
   $('tip').textContent = !r.official ? '手元や置き回しは参考記録。カードは白と黒だけ' : hitGoal ? '今日のお題を達成。この1投はレア確率×' + mNow : mNow > 1 ? 'この1投はレア確率×' + mNow : TIPS[st.count % TIPS.length];
   renderGoal();
   $('cardBtn').hidden = false;
@@ -242,9 +242,11 @@ function endBattle() {
 
 // ---- 計測
 const session = new Session(cfg, { onState, onResult });
-const padEl = [...document.querySelectorAll('.pad')].sort((a, b) => a.dataset.pad - b.dataset.pad);
+const padEl = []; document.querySelectorAll('.pad').forEach(el => { padEl[Number(el.dataset.pad)] = el; });
 function padAt(x, y) {
-  for (const el of padEl) { const r = el.getBoundingClientRect(); if (x >= r.left - 14 && x <= r.right + 14 && y >= r.top - 14 && y <= r.bottom + 14) return Number(el.dataset.pad); }
+  // 上・下・左・右の2割ずつ。番号は 1=上 3=右 5=下 7=左（反対側は +4）
+  const w = innerWidth, h = innerHeight;
+  if (y <= h * 0.2) return 1; if (y >= h * 0.8) return 5; if (x >= w * 0.8) return 3; if (x <= w * 0.2) return 7;
   return null;
 }
 const touchPad = new Map();
@@ -303,7 +305,7 @@ async function enableMotion() {
       const res = await pm; if (po) await po;
       if (res !== 'granted') return fail('センサーが許可されませんでした。開き直して「許可」を選んでください');
     }
-  } catch (err) { return fail('指マークを1回タップしてセンサーを許可してください'); }
+  } catch (err) { return fail('帯を1回タップしてセンサーを許可してください'); }
   window.addEventListener('devicemotion', onMotion);
   motionOn = true; $('state').classList.remove('err'); $('state').textContent = STATE_TEXT.idle;
   setTimeout(() => { if (!events) { motionOn = false; fail('センサーの値が届きません。Safariで開き直してください'); } }, 2500);
