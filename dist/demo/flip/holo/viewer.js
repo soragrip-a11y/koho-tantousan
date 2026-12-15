@@ -212,7 +212,7 @@ if (EMBED) {
   c.name = base.fact ? [base.name[0], n2 || base.name[1]] : [n1 || base.name[0], n2 != null ? n2 : base.name[1]];
   if (Q.has('v')) c.tr = { v: num('v'), l: num('l'), h: num('h'), dir: Q.get('dir') || '', c: num('cl'), s: num('st'), sv: num('sv') || 1, sl: num('sl') || 1, sh: num('sh') || 1, rps: num('rps') };
   if (Q.has('sc')) c.score = Number(Q.get('sc')).toLocaleString('en-US');
-  c.isNew = Q.get('new') === '1';
+  c.up = Q.get('up') === '1'; c.badge = Q.get('badge') || (Q.get('new') === '1' ? 'NEW' : '');
   CARDS.length = 0; CARDS.push(c);
 }
 let uiTex = null;
@@ -224,9 +224,9 @@ function drawUi(card) {
   g = x.createLinearGradient(0, 0, 0, 170); g.addColorStop(0, 'rgba(8,8,10,.7)'); g.addColorStop(1, 'rgba(8,8,10,0)');
   x.fillStyle = g; x.fillRect(0, 0, 716, 170);
   x.textBaseline = 'alphabetic';
-  x.fillStyle = t.col; x.font = '800 30px ' + F; x.textAlign = 'left'; x.fillText(t.label + (card.secret ? '・SECRET' : ''), 62, 96);
+  x.fillStyle = t.col; x.font = '800 30px ' + F; x.textAlign = 'left'; x.fillText(t.label + (card.secret ? '・SECRET' : '') + (card.up ? '・HOLO' : ''), 62, 96);
   x.textAlign = 'right'; x.fillStyle = '#f4f4f0'; x.font = '600 24px ' + F; x.fillText('スマホフリップ', 654, 94);
-  if (card.isNew) { x.fillStyle = '#ffd23f'; x.beginPath(); x.roundRect(60, 640, 112, 44, 22); x.fill(); x.fillStyle = '#111'; x.font = '800 26px ' + F; x.textAlign = 'center'; x.fillText('NEW', 116, 672); }
+  if (card.badge) { x.font = '800 26px ' + F; const bw = x.measureText(card.badge).width + 44; x.fillStyle = '#ffd23f'; x.beginPath(); x.roundRect(60, 640, bw, 44, 22); x.fill(); x.fillStyle = '#111'; x.textAlign = 'center'; x.fillText(card.badge, 60 + bw / 2, 672); }
   x.textAlign = 'left'; x.fillStyle = '#ffffff';
   const fit = (txt, size, y) => { if (!txt) return; let s = size; do { x.font = '800 ' + s + 'px ' + F; s -= 2; } while (x.measureText(txt).width > 600 && s > 24); x.fillText(txt, 60, y); };
   if (card.fact) { fit(card.name[0], 84, 820); x.fillStyle = '#e6e6e0'; x.font = '600 27px ' + F; x.fillText(card.fact, 62, 872); }
@@ -275,7 +275,7 @@ function drawBack(card, now) {
   const x = bx, F = '-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif', t = TIER[card.tier];
   x.fillStyle = '#101013'; x.fillRect(0, 0, 716, 1000);
   x.textBaseline = 'alphabetic'; x.textAlign = 'left';
-  x.fillStyle = t.col; x.font = '800 30px ' + F; x.fillText(t.label + (card.secret ? '・SECRET' : ''), 62, 96);
+  x.fillStyle = t.col; x.font = '800 30px ' + F; x.fillText(t.label + (card.secret ? '・SECRET' : '') + (card.up ? '・HOLO' : ''), 62, 96);
   x.fillStyle = '#c9c9c2'; x.font = '600 24px ' + F; x.fillText(card.rare, 62, 134);
   x.fillStyle = '#ffffff';
   const fit = (txt, size, y) => { let s = size; do { x.font = '800 ' + s + 'px ' + F; s -= 2; } while (x.measureText(txt).width > 592 && s > 24); x.fillText(txt, 62, y); };
@@ -333,7 +333,7 @@ async function show(i) {
   } catch (e) { msg.textContent = '画像を読み込めませんでした'; return; }
   drawUi(card);
   const flat = card.tier === 'silver' || card.tier === 'white' || card.tier === 'black';
-  holoV = flat ? 0 : 1; dimV = flat ? 0 : (card.dim == null ? .15 : card.dim);
+  holoV = flat && !card.up ? 0 : 1; dimV = flat ? 0 : (card.dim == null ? .15 : card.dim);
   legendT = (card.tier === 'legend' || card.tier === 'secret') ? 1 : 0; legend = legendT; hoffV = card.off || [0, 0];
   flipT = 0; flipV = 0; $id('share').classList.remove('on');
   drawBack(card, 0);

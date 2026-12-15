@@ -94,19 +94,22 @@ export function handsOverlap(d) {
 // シークレットの条件。ctx: { now, score, total(この投げを含む通算), firstToday, prev:[直前, その前] の { id, sign } }
 export function secretOf(r, trick, ctx) {
   if (!r.official) return null;
-  const d = ctx.now, h = d.getHours(), p = ctx.prev || [];
-  if (d.getMonth() === 0 && d.getDate() === 1 && h >= 5 && h < 12 && ctx.firstToday) return 'grandma';
-  if (ctx.total > 0 && ctx.total % 1000 === 0) return 'bucho';
-  if (ctx.score % 1000 === 777) return 'sentakuki';
-  if (h === 2 && d.getMinutes() < 30) return 'nobody';
-  if (Math.abs(moonAge(d) - SYN / 2) <= 1 && (h >= 18 || h < 5)) return 'cyclone';
-  if (isSeasonDay(d)) return 'mapleseed';
-  if (handsOverlap(d)) return 'kaitentobira';
-  const x = r.rev[r.dom];
-  if (x >= 0.99 && Math.abs(x - Math.round(x)) <= 0.02) return 'spiral';
-  if (p.length >= 2 && p[0].id === trick.id && p[1].id === trick.id) return 'kaitenzushi';
-  const s = r.dirSign || 1;
-  if (p.length >= 2 && p[0].sign === -s && p[1].sign === s) return 'whirlpool';
+  const d = ctx.now, h = d.getHours(), p = ctx.prev || [], x = r.rev[r.dom], s = r.dirSign || 1;
+  const hit = [
+    ['grandma', d.getMonth() === 0 && d.getDate() === 1 && h >= 5 && h < 12 && ctx.firstToday],
+    ['bucho', ctx.total > 0 && ctx.total % 1000 === 0],
+    ['sentakuki', ctx.score % 1000 === 777],
+    ['nobody', h === 2 && d.getMinutes() < 30],
+    ['cyclone', Math.abs(moonAge(d) - SYN / 2) <= 1 && (h >= 18 || h < 5)],
+    ['mapleseed', isSeasonDay(d)],
+    ['kaitentobira', handsOverlap(d)],
+    ['spiral', x >= 0.99 && Math.abs(x - Math.round(x)) <= 0.02],
+    ['kaitenzushi', p.length >= 2 && p[0].id === trick.id && p[1].id === trick.id],
+    ['whirlpool', p.length >= 2 && p[0].sign === -s && p[1].sign === s],
+  ];
+  // 同じシークレットは1日1枚まで（条件が続くあいだ毎投出てしまうのを防ぐ）
+  const got = ctx.secGot || [];
+  for (const [id, ok] of hit) if (ok && !got.includes(id)) return id;
   return null;
 }
 
@@ -118,14 +121,33 @@ export function rollCard(r, ctx, rnd, owned = new Set()) {
   if (SECRETS.every(id => owned.has(id)) && !owned.has(FINAL)) return { card: FINAL, color: 'secret', trick };
   const sec = secretOf(r, trick, ctx);
   if (sec) return { card: sec, color: 'silver', secret: true, trick };
-  const m = diffMul(r, trick);
+  // ctx.mul：今日のお題などの上乗せ。ctx.goldBoost：ゴールドが長く出ていないときの救済（激レアだけ）
+  const m = Math.min(MAXMUL, diffMul(r, trick) * (ctx.mul || 1));   // 上乗せは合計6倍まで
   let acc = 0, tier = null;
-  for (const t of ['legend', 'ultra', 'super', 'silver']) { acc += Math.min(RATE[t] * m, 0.5); if (rnd < acc) { tier = t; break; } }
+  for (const t of ['legend', 'ultra', 'super', 'silver']) { acc += Math.min(RATE[t] * m * (t === 'super' ? (ctx.goldBoost || 1) : 1), 0.5); if (rnd < acc) { tier = t; break; } }
   if (!tier) return base;
   const pool = CARDS.filter(c => c.tier === tier), fam = pool.filter(c => c.fam === trick.fam);
   const from = fam.length ? fam : pool, pick = from[Math.floor(((rnd * 9973) % 1) * from.length)];
   return { card: pick.id, color: COLOR[tier], tier, trick };
 }
+
+// ---- 今日のお題：全員同じ。日付だけで決まる。向きは問わない（回し方と回転数だけ）
+export const DAILY = [['v-1', '縦回転を1回転'], ['h-360', '水平回転を360'], ['l-1', '横回転を1回転'], ['v-2', '縦回転を2回転'], ['h-540', '水平回転を540'],
+  ['l-2', '横回転を2回転'], ['tw', 'ひねり技（コークやバリアル）'], ['h-720', '水平回転を720'], ['v-0.5', '縦回転を半回転'], ['l-0.5', '横回転を半回転']];
+export const dayKey = (d) => d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+export function dailyOf(d) { const n = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5), [id, name] = DAILY[n % DAILY.length]; return { id, name }; }
+export function kindOf(trick) {
+  if (trick.color === 'black') return 'x';
+  if (trick.fam === 'tw') return 'tw';
+  const h = /^(fs|bs)-(\d+)$/.exec(trick.id); if (h) return 'h-' + h[2];
+  const k = /^(front|back|kick|heel)-([\d.]+)$/.exec(trick.id);
+  return k ? (k[1] === 'front' || k[1] === 'back' ? 'v-' : 'l-') + k[2] : 'x';
+}
+// ゴールドが30投出ていなければ、激レアの確率を1投ごとに1割ずつ上げる（最大5倍）。レジェンドには効かない
+export const goldBoost = (dry) => Math.min(5, 1 + Math.max(0, dry - 30) * 0.1);
+// 同じカードを5枚でホロ版に昇格（白・黒・シルバー）
+export const PROMOTE = 5;
+export const MAXMUL = 6;
 
 // 冠の名前（カードの表に出る）
 export const NAMES = { whirlwind: 'ワールウィンド', dolphin: 'ドルフィン', tumbleweed: 'タンブルウィード', pillbug: 'ピルバグ', gurugurubat: 'グルグルバット', negaeri: 'ネガエリ',
