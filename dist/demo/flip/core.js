@@ -116,7 +116,7 @@ export class Session {
     } else if (this.state === 'arming') {
       if (t - this.armT >= c.armMs) { this.acc = null; this.set('ready', this.readyInfo(this.armPad)); }
     } else if (this.state === 'ready') {
-      if (hold != null && !this.acc) this.hold = hold;   // 回し始める直前の持ち方を覚えておく
+      if (hold != null && !this.acc && w < c.startRate) this.hold = hold;   // 回し始める直前の持ち方を覚えておく
       if (!this.acc) { if (w > c.startRate) this.startAcc(t); }
       else {
         integrate();
