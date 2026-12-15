@@ -4,7 +4,7 @@ const HOLD = 0.45;       // 1回転あたりの歪み（結果が出ている間
 const OVER = 1.6;        // 衝撃の瞬間は HOLD の何倍まで行くか
 const MAX_CUR = 2.2;
 const DELAY = 250, DUR = 1400; // 止まってから衝撃が来るまで／収まるまで（ミリ秒）
-const BG = '#16646b';    // 絵の地色
+const BG = ['#1f8a90', '#125a61', '#082b30']; // 投稿画像の水の色（上→下）
 export const EXPRS = ['idle', 'sulk', 'glance', 'angry', 'dizzy', 'praise', 'shock', 'teary'];
 const clamp = (v, m) => Math.max(-m, Math.min(m, v));
 
@@ -41,7 +41,7 @@ export class Face {
   constructor(canvas, dir, onSettle) {
     this.cv = canvas; this.onSettle = onSettle;
     this.perm = [0, 0, 0]; this.cur = [0, 0, 0]; this.info = null; this.raf = 0; this.expr = 'idle'; this.imgs = {};
-    for (const n of EXPRS) { const img = new Image(); img.onload = () => { this.imgs[n] = img; if (n === this.expr) this.draw(); }; img.src = (dir || 'chara/') + n + '.jpg'; }
+    for (const n of EXPRS) { const img = new Image(); img.onload = () => { this.imgs[n] = img; if (n === this.expr) this.draw(); }; img.src = (dir || 'chara/') + n + '.webp'; }
   }
   setInfo(info) { this.info = info; }
   reset(expr) { cancelAnimationFrame(this.raf); this.perm = [0, 0, 0]; this.cur = [0, 0, 0]; this.info = null; this.expr = expr || 'idle'; this.draw(); }
@@ -66,11 +66,12 @@ export class Face {
   draw() {
     const dpr = Math.min(window.devicePixelRatio || 1, 3), css = this.cv.clientWidth || 220, S = Math.round(css * dpr);
     if (this.cv.width !== S) { this.cv.width = S; this.cv.height = S; }
-    this.render(this.cv.getContext('2d'), S, this.cur);
+    this.render(this.cv.getContext('2d'), S, this.cur, false);
   }
-  render(ctx, S, def) {
+  render(ctx, S, def, share) { // share：投稿画像（背景と文字つき）。画面上は彼女だけ描く
     const info = this.info, font = '"Hiragino Sans","Noto Sans JP",sans-serif', src = this.imgs[this.expr];
-    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = BG; ctx.fillRect(0, 0, S, S);
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, S, S);
+    if (share) { const g = ctx.createLinearGradient(0, 0, 0, S); g.addColorStop(0, BG[0]); g.addColorStop(0.45, BG[1]); g.addColorStop(1, BG[2]); ctx.fillStyle = g; ctx.fillRect(0, 0, S, S); }
     if (src) {
       const h = S / 2, sw = src.width, sh = src.height, P = [];
       if (!def[0] && !def[1] && !def[2]) ctx.drawImage(src, 0, 0, S, S);
@@ -84,9 +85,9 @@ export class Face {
       }
     }
     // 文字（技名・レア度・スコアだけ）。読めるよう上下に帯を敷く
-    if (info) {
+    if (info && share) {
       ctx.fillStyle = 'rgba(8,30,34,.72)'; ctx.fillRect(0, 0, S, S * (info.tierLabel ? 0.21 : 0.17)); ctx.fillRect(0, S * 0.8, S, S * 0.2);
-      ctx.textBaseline = 'top'; ctx.textAlign = 'left'; ctx.fillStyle = '#ffb347';
+      ctx.textBaseline = 'top'; ctx.textAlign = 'left'; ctx.fillStyle = '#ff9a3c';
       ctx.font = '700 ' + S * 0.045 + 'px ' + font;
       if (info.tierLabel) ctx.fillText(info.tierLabel, S * 0.05, S * 0.025);
       ctx.fillStyle = '#f2f2f2'; ctx.font = '800 ' + S * 0.075 + 'px ' + font;
@@ -99,7 +100,7 @@ export class Face {
   }
   // 投稿用の画像
   blob(size = 1080) {
-    const c = document.createElement('canvas'); c.width = c.height = size; this.render(c.getContext('2d'), size, this.perm);
+    const c = document.createElement('canvas'); c.width = c.height = size; this.render(c.getContext('2d'), size, this.perm, true);
     return new Promise(res => c.toBlob(res, 'image/png'));
   }
 }

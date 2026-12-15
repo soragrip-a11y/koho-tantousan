@@ -9,54 +9,69 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="スマホフリップ">
-<meta name="theme-color" content="#111111">
+<meta name="theme-color" content="#125a61">
 <link rel="manifest" href="manifest.webmanifest">
 <style>
-/* 見た目は仮。仕組みの確認用（デザインは後で作り直す） */
-:root{--pt:max(12px,calc(env(safe-area-inset-top,0px) + 8px));--pb:max(16px,calc(env(safe-area-inset-bottom,0px) + 10px));--bg:#111;--fg:#f2f2f2;--sub:#9a9a9a;--line:#3a3a3a;--on:#ffd23f;--warn:#ff7a59;color-scheme:dark}
+/* 水槽の中の彼女：暗い青緑の水、差し色はオレンジだけ */
+:root{--pt:max(12px,calc(env(safe-area-inset-top,0px) + 8px));--pb:max(16px,calc(env(safe-area-inset-bottom,0px) + 10px));
+  --deep:#082b30;--water:#125a61;--surf:#1f8a90;--fg:#eefafa;--sub:#a9d3d5;--line:rgba(190,240,240,.38);--plate:rgba(6,38,43,.82);--on:#ff9a3c;--warn:#ffb38a;color-scheme:dark}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;margin:0;overflow:hidden}
-body{position:fixed;inset:0;background:var(--bg);color:var(--fg);font-family:"Hiragino Sans","Noto Sans JP",sans-serif;line-height:1.5;
+body{position:fixed;inset:0;color:var(--fg);font-family:"Hiragino Sans","Noto Sans JP",sans-serif;line-height:1.45;
+  background:
+    radial-gradient(10px 10px at 14% 62%,rgba(220,255,255,.22) 48%,transparent 52%),
+    radial-gradient(6px 6px at 19% 54%,rgba(220,255,255,.18) 48%,transparent 52%),
+    radial-gradient(14px 14px at 84% 38%,rgba(220,255,255,.16) 48%,transparent 52%),
+    radial-gradient(7px 7px at 79% 29%,rgba(220,255,255,.2) 48%,transparent 52%),
+    radial-gradient(5px 5px at 62% 82%,rgba(220,255,255,.16) 48%,transparent 52%),
+    linear-gradient(104deg,transparent 18%,rgba(190,255,250,.07) 24%,transparent 31%,transparent 52%,rgba(190,255,250,.05) 58%,transparent 66%),
+    radial-gradient(130% 70% at 50% -8%,var(--surf) 0%,var(--water) 46%,var(--deep) 100%);
   -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none;overscroll-behavior:none}
-.pad{position:fixed;width:84px;height:88px;border:2px solid var(--line);border-radius:42px 42px 34px 34px;z-index:2}
-.pad.side{width:64px;height:96px;border-radius:32px}
-.pad.on{border-color:var(--on);background:rgba(255,210,63,.18)}
+/* 顔が上の題と下の結果のあいだに来る大きさ・位置。胸から下は結果とボタンの後ろに回し、下端はぼかして消す */
+#faceCv{position:fixed;left:50%;top:calc(var(--pt) + 116px);transform:translateX(-50%);width:min(98vw,calc((100dvh - var(--pt) - var(--pb) - 404px) / 0.74));aspect-ratio:1;display:block;pointer-events:none;z-index:0;
+  -webkit-mask-image:linear-gradient(#000 82%,transparent 99%);mask-image:linear-gradient(#000 82%,transparent 99%)}
+.pad{position:fixed;width:84px;height:88px;border:2px solid var(--line);background:rgba(8,43,48,.28);border-radius:42px 42px 34px 34px;z-index:2}
+.pad.side{width:60px;height:96px;border-radius:30px}
+.pad.on{border-color:var(--on);background:rgba(255,154,60,.28)}
 .pad.target{border-color:var(--on);border-style:dashed}
 .p0,.p1,.p2{top:var(--pt)}
 .p4,.p5,.p6{bottom:var(--pb);transform:rotate(180deg)}
 .p0,.p6{left:14px}.p2,.p4{right:14px}
 .p1,.p5{left:calc(50% - 42px)}
-.p3{right:8px;top:calc(50% - 48px)}.p7{left:8px;top:calc(50% - 48px)}
-#center{position:fixed;left:80px;right:80px;top:calc(var(--pt) + 98px);bottom:calc(var(--pb) + 98px);
-  display:flex;flex-direction:column;gap:6px;overflow:hidden;font-size:13px;z-index:1}
+.p3{right:6px;top:calc(50% - 48px)}.p7{left:6px;top:calc(50% - 48px)}
+#center{position:fixed;left:72px;right:72px;top:calc(var(--pt) + 96px);bottom:calc(var(--pb) + 96px);display:flex;flex-direction:column;gap:5px;font-size:13px;z-index:1;pointer-events:none}
+#center>*{flex:none}
+#center button,#center a{pointer-events:auto}
+#gap{flex:1 1 0;min-height:0}
 body.flying #center{visibility:hidden}
-body.flying .pad{opacity:.35}
-#who{color:var(--sub);font-size:12px}
-#state{color:var(--on);font-weight:700;min-height:1.5em}
+body.flying .pad{opacity:.4}
+.plate{background:var(--plate);border-radius:6px;padding:5px 9px}
+#who{color:var(--sub);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#state{color:var(--on);font-weight:700;font-size:13px;min-height:1.45em}
 #state.err{color:var(--warn)}
-#faceCv{flex:1 1 0;min-height:0;max-height:300px;max-width:100%;aspect-ratio:1;display:block;border-radius:8px;align-self:center}
-#name,#tier,#score{display:none}
-#name{font-size:21px;font-weight:800;line-height:1.25;overflow-wrap:anywhere}
-#tier{color:var(--on);font-weight:700;font-size:12px;min-height:1.2em}
-#judges{display:flex;gap:6px;flex-wrap:wrap;font-size:12px}
-#judges span{border:1px solid var(--line);border-radius:4px;padding:1px 6px}
-#score{font-size:30px;font-weight:800;color:var(--on);font-variant-numeric:tabular-nums;line-height:1.1}
-#stats,#flags,#battle{font-size:11px;color:var(--sub)}
-#flags{color:var(--warn)}
-.btns{display:flex;flex-direction:column;gap:6px;flex:none}
-#who,#state,#stats,#flags,#battle{flex:none}
-#stats{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-button,a.btn{font:inherit;font-weight:700;font-size:13px;color:var(--bg);background:var(--on);border:0;border-radius:6px;padding:9px 8px;text-align:center;text-decoration:none;display:block;width:100%;touch-action:manipulation}
-button.ghost{background:transparent;color:var(--fg);border:1px solid var(--line);font-weight:600;font-size:12px;padding:6px}
+#title:empty,#title:has(#name:empty){display:none}
+#tier{color:var(--on);font-weight:800;font-size:11px;letter-spacing:.08em}
+#tier:empty{display:none}
+#name{font-size:20px;font-weight:800;line-height:1.2;overflow-wrap:anywhere}
+#result:has(#score:empty){display:none}
+#result{display:flex;flex-direction:column;gap:1px}
+#score{font-size:32px;font-weight:800;color:var(--on);font-variant-numeric:tabular-nums;line-height:1}
+#stats{font-size:11px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#flags,#battle{font-size:11px;color:var(--warn);text-shadow:0 1px 3px #021}
+#flags:empty,#battle:empty{display:none}
+#battle{color:var(--fg);font-weight:700}
+.btns{display:flex;flex-direction:column;gap:6px}
+button,a.btn{font:inherit;font-weight:800;font-size:14px;color:#3a1c00;background:var(--on);border:0;border-radius:6px;padding:9px 8px;text-align:center;text-decoration:none;display:block;width:100%;touch-action:manipulation}
+button.ghost{background:var(--plate);color:var(--fg);border:1px solid var(--line);font-weight:600;font-size:12px;padding:6px 4px}
 .row{display:flex;gap:6px}
-.overlay{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:10;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:28px 24px;font-size:15px;overflow:auto;touch-action:pan-y}
-.overlay h2{margin:0;font-size:20px}
+.overlay{position:fixed;inset:0;background:rgba(4,28,32,.95);z-index:10;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:28px 24px;font-size:15px;overflow:auto;touch-action:pan-y}
+.overlay h2{margin:0;font-size:22px}
 .overlay ol{margin:0;padding-left:1.3em}
-.overlay .warn{border-left:4px solid var(--warn);padding-left:10px;font-size:13px;color:#ddd}
+.overlay .warn{border-left:4px solid var(--on);padding-left:10px;font-size:13px;color:var(--sub)}
 .big{font-size:40px;font-weight:800;color:var(--on)}
-#debug{position:fixed;inset:0;background:var(--bg);z-index:11;padding:calc(env(safe-area-inset-top,0px) + 16px) 16px 24px;overflow:auto;font-size:13px;touch-action:pan-y;display:flex;flex-direction:column;gap:10px}
+#debug{position:fixed;inset:0;background:var(--deep);z-index:11;padding:calc(env(safe-area-inset-top,0px) + 16px) 16px 24px;overflow:auto;font-size:13px;touch-action:pan-y;display:flex;flex-direction:column;gap:10px}
 #debug label{display:flex;justify-content:space-between;align-items:center;gap:10px}
-#debug input,#debug select{font:inherit;background:#000;color:var(--fg);border:1px solid var(--line);border-radius:4px;padding:6px;width:110px}
+#debug input,#debug select{font:inherit;background:#031a1d;color:var(--fg);border:1px solid var(--line);border-radius:4px;padding:6px;width:110px}
 #debug select{width:100%}
 pre{white-space:pre-wrap;color:var(--sub);font-size:11px;margin:0;font-family:ui-monospace,Menlo,monospace}
 [hidden]{display:none!important}
@@ -68,14 +83,13 @@ pre{white-space:pre-wrap;color:var(--sub);font-size:11px;margin:0;font-family:ui
 <div class="pad p4" data-pad="4"></div><div class="pad p5" data-pad="5"></div><div class="pad p6" data-pad="6"></div>
 <div class="pad side p7" data-pad="7"></div>
 
+<canvas id="faceCv"></canvas>
 <main id="center">
   <div id="who"></div>
   <div id="state">指マークに親指を置く</div>
-  <canvas id="faceCv"></canvas>
-  <div id="name"></div>
-  <div id="tier"></div>
-  <div id="score"></div>
-  <div id="stats"></div>
+  <div id="title" class="plate"><div id="tier"></div><div id="name"></div></div>
+  <div id="gap"></div>
+  <div id="result" class="plate"><div id="score"></div><div id="stats"></div></div>
   <div id="flags"></div>
   <div id="battle"></div>
   <div class="btns">
@@ -83,7 +97,7 @@ pre{white-space:pre-wrap;color:var(--sub);font-size:11px;margin:0;font-family:ui
     <button id="acceptBtn" type="button" hidden>対戦を受ける</button>
     <div class="row">
       <button id="vsBtn" class="ghost" type="button">対戦</button>
-      <button id="soundBtn" class="ghost" type="button">音：オン</button>
+      <button id="soundBtn" class="ghost" type="button">音あり</button>
       <button id="debugBtn" class="ghost" type="button">調整</button>
     </div>
   </div>
