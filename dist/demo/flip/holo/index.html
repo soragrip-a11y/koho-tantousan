@@ -45,7 +45,7 @@ const msg = document.getElementById('msg');
 const VS = 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}';
 const FS = `
 precision highp float;
-uniform vec2 R; uniform vec2 C; uniform vec2 T; uniform float time; uniform float legend; uniform float holo; uniform float dim; uniform float flip; uniform sampler2D back;
+uniform vec2 R; uniform vec2 C; uniform vec2 T; uniform float time; uniform float legend; uniform float holo; uniform float dim; uniform float flip; uniform sampler2D back; uniform vec2 hoff;
 uniform float sc; uniform float rot; uniform float flash; uniform vec2 shake; uniform float burst;
 uniform sampler2D bg, mid, fg, ui;
 vec3 hsv(float h){ return clamp(abs(fract(h+vec3(0.,2./3.,1./3.))*6.-3.)-1.,0.,1.); }
@@ -92,7 +92,7 @@ void main(){
   vec2 ub = a/mix(1.,1.14,holo) + .5 - T*vec2(.034,.028)*holo;
   // hero pops out of the card: bigger than the frame and nearer than the card plane
   float pop = mix(1.03, 1.26, smoothstep(.55,1.,burst)*holo);
-  vec2 um = a/pop + .5 + T*vec2(.026,.022)*holo;
+  vec2 um = a/pop + .5 + hoff + T*vec2(.026,.022)*holo;
   vec3 cb = texture2D(bg, clamp(ub,0.,1.)).rgb;
   // push the far plate back so the hero separates from it
   cb = mix(cb, cb*vec3(.62,.66,.86), dim);
@@ -168,7 +168,7 @@ gl.linkProgram(pr); gl.useProgram(pr);
 const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
 gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
 const la = gl.getAttribLocation(pr, 'a'); gl.enableVertexAttribArray(la); gl.vertexAttribPointer(la, 2, gl.FLOAT, false, 0, 0);
-const U = {}; ['R', 'C', 'T', 'time', 'legend', 'holo', 'dim', 'flip', 'back', 'sc', 'rot', 'flash', 'shake', 'burst', 'bg', 'mid', 'fg', 'ui'].forEach(n => U[n] = gl.getUniformLocation(pr, n));
+const U = {}; ['R', 'C', 'T', 'time', 'legend', 'holo', 'dim', 'flip', 'back', 'hoff', 'sc', 'rot', 'flash', 'shake', 'burst', 'bg', 'mid', 'fg', 'ui'].forEach(n => U[n] = gl.getUniformLocation(pr, n));
 
 function tex(unit, src) {
   const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t);
@@ -187,7 +187,7 @@ const CARDS = [
   { id: 'maelstrom', desc: "潮の流れがぶつかってできる大きな渦。", rare: "激レア・出現率1%", tr: [2, 2.5, "バックサイド（左回り）"], tier: 'gold', name: ['メイルストロム', 'バックサイド900'] },
   { id: 'wheelspider', desc: "砂丘を側転のように転がって逃げるクモ。", rare: "激レア・出現率1%", tr: [1, 3, "キックフリップ（右へ）"], tier: 'gold', name: ['ホイールスパイダー', 'トリプルキックフリップ'] },
   { id: 'jupiter', desc: "太陽系でいちばん速く自転する惑星。1日は約10時間。", rare: "激レア・出現率1%", tr: [0, 3, "フロントフリップ（前へ）"], tier: 'gold', name: ['ジュピター', 'トリプルフロントフリップ'] },
-  { id: 'falcon', desc: "ハヤブサ。急降下の速さは鳥の中で最速。", rare: "激レア・出現率1%", tr: [0, 2, "バックフリップ（後ろへ）"], tier: 'gold', name: ['ファルコン', 'ダブルバックフリップ'] },
+  { id: 'falcon', off: [-.02, .23], desc: "ハヤブサ。急降下の速さは鳥の中で最速。", rare: "激レア・出現率1%", tr: [0, 2, "バックフリップ（後ろへ）"], tier: 'gold', name: ['ファルコン', 'ダブルバックフリップ'] },
   { id: 'flagella', desc: "細菌のしっぽ。モーターのように回って進む。", rare: "超激レア・出現率0.1%", tr: [1, 4, "キックフリップ（右へ）"], tier: 'gold', name: ['フラジェラ', 'クワッドキックフリップ'] },
   { id: 'atpsynthase', desc: "体じゅうの細胞の中で、今も回っている酵素。", rare: "超激レア・出現率0.1%", tr: [0, 3, "縦回転＋水平回転"], tier: 'gold', name: ['ATPシンターゼ', 'ダブルコーク1080'] },
   { id: 'griffon', desc: "いちばん高く飛んだ記録を持つ鳥、マダラハゲワシ。", rare: "超激レア・出現率0.1%", tr: [0, 2, "縦回転＋水平回転"], tier: 'gold', name: ['グリフォン', 'ロデオ720'] },
@@ -270,7 +270,7 @@ function drawBack(card, now) {
 const clear = document.createElement('canvas'); clear.width = clear.height = 2;
 const slots = [null, null, null];
 function put(unit, src) { if (slots[unit]) gl.deleteTexture(slots[unit]); slots[unit] = tex(unit, src); }
-let cur = 0, holoV = 1, dimV = .15, loading = 0;
+let cur = 0, holoV = 1, dimV = .15, loading = 0, hoffV = [0, 0];
 async function show(i) {
   cur = (i + CARDS.length) % CARDS.length; const card = CARDS[cur], my = ++loading;
   document.getElementById('cnt').textContent = (cur + 1) + ' / ' + CARDS.length;
@@ -286,7 +286,7 @@ async function show(i) {
   } catch (e) { msg.textContent = '画像を読み込めませんでした'; return; }
   drawUi(card);
   holoV = card.tier === 'silver' ? 0 : 1; dimV = card.tier === 'silver' ? 0 : (card.dim == null ? .15 : card.dim);
-  legendT = card.tier === 'legend' ? 1 : 0; legend = legendT;
+  legendT = card.tier === 'legend' ? 1 : 0; legend = legendT; hoffV = card.off || [0, 0];
   flipT = 0; flipV = 0; document.getElementById('share').classList.remove('on');
   drawBack(card, 0);
   ready = true; intro();
@@ -337,7 +337,7 @@ function frame(now) {
   // the shared image is the front of the card at a fixed tilt, whatever is on screen right now
   const shot = shareReq; shareReq = false;
   if (shot) { sc = 1; rot = 0; flash = 0; sx = 0; sy = 0; burst = 1; }
-  gl.uniform1f(U.flip, shot ? 0 : flipV);
+  gl.uniform1f(U.flip, shot ? 0 : flipV); gl.uniform2f(U.hoff, hoffV[0], hoffV[1]);
   gl.uniform2f(U.R, W, H); gl.uniform2f(U.C, C[0], C[1]); gl.uniform2f(U.T, shot ? .28 : tilt.x, shot ? -.18 : tilt.y);
   gl.uniform1f(U.time, now / 1000); gl.uniform1f(U.legend, legend); gl.uniform1f(U.holo, holoV); gl.uniform1f(U.dim, dimV);
   gl.uniform1f(U.sc, sc); gl.uniform1f(U.rot, rot); gl.uniform1f(U.flash, flash); gl.uniform2f(U.shake, sx, sy); gl.uniform1f(U.burst, burst);
