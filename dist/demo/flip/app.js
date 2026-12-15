@@ -12,7 +12,7 @@ const baseUrl = () => PUBLIC_URL || (location.origin + location.pathname);
 
 // ---- 保存データ（端末内。個人の記録数値と技名だけ）
 const fresh = () => ({ v: 1, xp: 0, count: 0, official: 0, best: null, bestCombo: 0, comboThrows: 0, axis: [0, 0, 0],
-  pure: 0, cork: 0, mach: 0, hand: 0, drops: 0, pita: 0, floor: 0, bestFloor: null, hold: [0, 0, 0], collected: {}, history: [], sound: true, intro: false, day: '', dayCount: 0, axisMap: 'xyz', cfg: {} });
+  pure: 0, cork: 0, mach: 0, hand: 0, drops: 0, pita: 0, floor: 0, bestFloor: null, hold: [0, 0, 0], lastPlay: 0, collected: {}, history: [], sound: true, intro: false, day: '', dayCount: 0, axisMap: 'xyz', cfg: {} });
 let st = fresh();
 try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v === 1) st = Object.assign(fresh(), s); } catch (e) {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
@@ -57,7 +57,9 @@ function onState(state, info) {
   }
   $('state').classList.remove('err');
   $('state').textContent = STATE_TEXT[state] + (state === 'ready' && info.next != null ? '（次は' + AXN[info.nextDom] + info.next + '回転でコンボ' + (info.combo + 1) + '）' : '');
-  if (state === 'flight') face.reset();
+  if (state === 'flight') face.reset('glance');
+  else if ((state === 'arming' || state === 'ready') && Date.now() - lastResultAt > 2500) face.reset('glance');
+  else if (state === 'idle' && Date.now() - lastResultAt > 2500) face.reset(restExpr());
   if (state === 'ready') se('ready');
   if (state === 'flight') se('release');
 }
@@ -73,6 +75,17 @@ $('xBtn').addEventListener('click', e => { // 画像を添付して共有。使�
   navigator.share({ files: [file], text: shareText + ' ' + baseUrl() }).catch(() => {});
 });
 
+// ---- キャラの機嫌：目回り度（回すほど上がり、時間で下がる）と、放置時間
+let dizzy = 0, dizzyAt = Date.now(), lastResultAt = 0;
+function dizzyNow() { const n = Date.now(); dizzy = Math.max(0, dizzy - (n - dizzyAt) / 4000); dizzyAt = n; return dizzy; }
+function restExpr() { const h = st.lastPlay ? (Date.now() - st.lastPlay) / 3600000 : 0; return h >= 24 ? 'teary' : h >= 3 ? 'sulk' : 'idle'; }
+function exprFor(r, tier) {
+  if (tier !== 'normal') return 'shock';
+  if (dizzyNow() >= 12 || (r.floor && r.totalRev >= 10)) return 'dizzy';
+  if (r.clean || r.combo >= 3) return 'praise';
+  return 'angry';
+}
+
 const logs = [];
 function onResult(r) {
   const today = new Date().toISOString().slice(0, 10);
@@ -80,7 +93,7 @@ function onResult(r) {
   const box = { hour: new Date().getHours(), sessionMin: Math.floor((Date.now() - sessionStart) / 60000), count: st.count, dayCount: st.dayCount, pad: r.padStart + '/' + r.hold, ms: Math.round(now() * 1000) + Date.now() };
   const tr = nameTrick(r, box);
   // 記録
-  st.count++; st.dayCount++; st.xp += r.official ? 2 : 1; st.axis[r.dom]++;
+  st.lastPlay = Date.now(); st.count++; st.dayCount++; st.xp += r.official ? 2 : 1; st.axis[r.dom]++;
   if (r.official) st.official++;
   if (r.purity === 'pure') st.pure++;
   if (r.cork) st.cork++;
@@ -100,7 +113,8 @@ function onResult(r) {
   const sub = (r.clean ? 'ピタ　' : '') + (r.combo >= 2 ? r.combo + 'コンボ　' : '') + (r.floor ? '置き回し ' + turn + ' ' + r.totalRev.toFixed(1) + '回転' : '');
   shareBlob = null;
   face.setInfo({ name: tr.name, tierLabel: TIER_LABEL[tr.tier], score: r.score, sub: sub.trim() });
-  face.impact(r.dir);
+  dizzyNow(); dizzy += r.totalRev; lastResultAt = Date.now();
+  face.impact(r.dir, exprFor(r, tr.tier));
   $('name').textContent = tr.name;
   $('tier').textContent = TIER_LABEL[tr.tier] + (tr.tier !== 'normal' ? '　' + tr.base : '');
   $('score').textContent = r.score;
@@ -237,6 +251,6 @@ $('demoBtn').addEventListener('click', () => { // 0.44秒の滞空で縦2回転�
 
 // ---- 起動
 $('soundBtn').textContent = '音：' + (st.sound ? 'オン' : 'オフ');
-renderWho(); renderBattle(); face.draw();
+renderWho(); renderBattle(); face.reset(restExpr());
 if (!st.intro) $('intro').hidden = false;
 else $('state').textContent = '指マークを1回タップ（センサーの許可）';
