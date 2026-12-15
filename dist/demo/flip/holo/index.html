@@ -85,6 +85,8 @@ void main(){
   float halo = exp(-max(sd,0.)/(C.x*.22));
   vec3 haloC = mix(mix(vec3(.62,.72,.85), vec3(1.,.62,.12), holo), hsv(time*.08 + atan(p.y,p.x)/6.283), legend);
   col += haloC * halo * (.20 + .10*legend) * (1.-inCard);
+  float ray = pow(.5 + .5*sin(atan(p.y,p.x)*9. + time*.55), 3.) * exp(-max(sd,0.)/(C.x*.55));
+  col += hsv(atan(p.y,p.x)/6.283 - time*.05) * ray * .22 * legend * (1.-inCard);
   col *= 1. - .55*exp(-max(sd,0.)/(C.x*.07))*(1.-inCard);
 
   // art uv (art is 3:4, cover the card)
@@ -150,7 +152,7 @@ void main(){
   vec4 cf = texture2D(fg, uf) * inb(uf) * ef.x * ef.y;
   float shF = texture2D(fg, uf - vec2(.014,.018)).a * inb(uf - vec2(.014,.018));
   col *= 1. - .30*shF*(1.-cf.a);
-  col = mix(col, cf.rgb*1.05, cf.a * smoothstep(.55,1.,burst) * mix(.30,1.,front));
+  col = mix(col, cf.rgb*1.05, cf.a * smoothstep(.55,1.,burst) * mix(.45*(1.-inCard),1.,front));
 
   // name plate on top, so the trick name is never covered by debris
   vec2 uu = q*.5 + .5 - T*.003;
@@ -193,8 +195,10 @@ const CARDS = [
   { id: 'griffon', desc: "いちばん高く飛んだ記録を持つ鳥、マダラハゲワシ。", rare: "超激レア・出現率0.1%", tr: [0, 2, "縦回転＋水平回転"], tier: 'gold', name: ['グリフォン', 'ロデオ720'] },
   { id: 'magnetar', desc: "とてつもなく強い磁場を持って回る星。", rare: "超激レア・出現率0.1%", tr: [0, 2.5, "3つの軸すべて"], tier: 'gold', name: ['マグネター', 'マックツイスト'] },
   { id: 'galaxy', desc: "星の大集団。億年単位でゆっくり回っている。", rare: "超激レア・出現率0.1%", tr: [2, 4, "フロントサイド（右回り）"], tier: 'gold', name: ['ギャラクシー', 'フロントサイド1440'] },
-  { id: 'pulsar', desc: "知られている中で最も速く回る種類の星。", rare: "レジェンド・10万回に1回", tr: [2, 5.5, "計測の限界"], tier: 'legend', name: ['パルサー'], fact: '知られている中で最も速く回る星' },
-  { id: 'earth', desc: "46億年、止まらず回り続けている。約24時間で1回転。", rare: "レジェンド・10万回に1回", tr: [2, 1, "止まらない"], tier: 'legend', name: ['ジ・アース'], fact: '46億年、止まらず回り続けている' },
+  { id: 'pulsar', desc: "知られている中で最も速く回る種類の星。", rare: "レジェンド・1万回に1回", tr: [2, 5.5, "計測の限界"], tier: 'legend', name: ['パルサー'], fact: '知られている中で最も速く回る星' },
+  { id: 'earth', desc: "46億年、止まらず回り続けている。約24時間で1回転。", rare: "レジェンド・1万回に1回", tr: [2, 1, "止まらない"], tier: 'legend', name: ['ジ・アース'], fact: '46億年、止まらず回り続けている' },
+  { id: 'tailchase', desc: "自分のしっぽを追い続ける犬。まだ追いついていない。", rare: "レジェンド・1万回に1回", tr: [2, 5.5, "追いつくまで"], tier: 'legend', name: ['テイルチェイス'], fact: '追いつくまで終わらない' },
+  { id: 'hamster', off: [0, .13], desc: "回し車を回し続けるハムスター。夜行性で、夜に走る。", rare: "レジェンド・1万回に1回", tr: [0, 5.5, "一晩中"], tier: 'legend', name: ['ハムスター'], fact: '一晩中、止まらず回す' },
   { id: 'whirlwind', desc: "晴れた日に地面から立ちのぼる小さな渦。", rare: "レア・出現率10%", tr: [2, 1.5, "フロントサイド（右回り）"], tier: 'silver', name: ['ワールウィンド', 'フロントサイド540'] },
   { id: 'whirlpool', desc: "潮の満ち引きで海峡にできる渦。", rare: "レア・出現率10%", tr: [2, 1.5, "バックサイド（左回り）"], tier: 'silver', name: ['ワールプール', 'バックサイド540'] },
   { id: 'cyclone', desc: "低気圧のまわりを回る雲の渦。", rare: "レア・出現率10%", tr: [2, 2, "フロントサイド（右回り）"], tier: 'silver', name: ['サイクロン', 'フロントサイド720'] },
@@ -206,8 +210,16 @@ const CARDS = [
   { id: 'grandma', desc: "理由は不明。本人は楽しそう。", rare: "レア・出現率10%", tr: [2, 1, "バックサイド（左回り）"], tier: 'silver', name: ['グランマ', 'バックサイド360'] },
   { id: 'nobody', desc: "誰が描いたのか、誰を描いたのか、分からない。", rare: "レア・出現率10%", tr: [2, 0.5, "フロントサイド（右回り）"], tier: 'silver', name: ['ノーバディ', 'フロントサイド180'] },
   { id: 'kaitenzushi', desc: "回りすぎた。", rare: "レア・出現率10%", tr: [2, 2.5, "フロントサイド（右回り）"], tier: 'silver', name: ['カイテンズシ', 'フロントサイド900'] },
+  { id: 'gurugurubat', desc: "バットに額をつけて回った直後。まっすぐ歩けない。", rare: "レア・出現率10%", tr: [2, 5, "フロントサイド（右回り）"], tier: 'silver', name: ['グルグルバット', 'フロントサイド1800'] },
+  { id: 'negaeri', desc: "寝返り。本人は覚えていない。", rare: "レア・出現率10%", tr: [1, 2, "ヒールフリップ（左へ）"], tier: 'silver', name: ['ネガエリ', 'ダブルヒールフリップ'] },
+  { id: 'bucho', desc: "部長。理由は聞けない。", rare: "", tr: [2, 3, "バックサイド（左回り）"], tier: 'silver', name: ['ブチョウ', 'バックサイド1080'] },
+  { id: 'sentakuki', desc: "脱水中。止め方が分からない。", rare: "", tr: [2, 4, "フロントサイド（右回り）"], tier: 'silver', name: ['センタクキ', 'フロントサイド1440'] },
+  { id: 'kaitentobira', desc: "回転ドア。出るタイミングを逃した。", rare: "", tr: [2, 1.5, "バックサイド（左回り）"], tier: 'silver', name: ['カイテントビラ', 'バックサイド540'] },
+  { id: 'gyroscope', off: [0, .12], desc: "スマホの中で回転を測っているセンサー。", rare: "シークレット・全部集めた人だけ", tr: [2, 5.5, "すべての軸"], tier: 'secret', name: ['ジャイロスコープ'], fact: 'あなたの回転を、全部見ていた。' },
 ];
-const TIER = { silver: { label: 'SILVER', col: '#dfe6ee' }, gold: { label: 'GOLD', col: '#ffd23f' }, legend: { label: 'LEGEND', col: '#ffffff' } };
+const SECRETS = ['nobody', 'kaitenzushi', 'whirlpool', 'cyclone', 'grandma', 'spiral', 'kaitentobira', 'sentakuki', 'bucho', 'mapleseed'];
+CARDS.forEach(c => { if (SECRETS.includes(c.id)) { c.secret = true; c.rare = 'シークレット・条件は秘密'; } });
+const TIER = { silver: { label: 'SILVER', col: '#dfe6ee' }, gold: { label: 'GOLD', col: '#ffd23f' }, legend: { label: 'LEGEND', col: '#ffffff' }, secret: { label: 'SECRET', col: '#ffffff' } };
 let uiTex = null;
 function drawUi(card) {
   const c = document.createElement('canvas'); c.width = 716; c.height = 1000; const x = c.getContext('2d');
@@ -217,7 +229,7 @@ function drawUi(card) {
   g = x.createLinearGradient(0, 0, 0, 170); g.addColorStop(0, 'rgba(8,8,10,.7)'); g.addColorStop(1, 'rgba(8,8,10,0)');
   x.fillStyle = g; x.fillRect(0, 0, 716, 170);
   x.textBaseline = 'alphabetic';
-  x.fillStyle = t.col; x.font = '800 30px ' + F; x.textAlign = 'left'; x.fillText(t.label, 62, 96);
+  x.fillStyle = t.col; x.font = '800 30px ' + F; x.textAlign = 'left'; x.fillText(t.label + (card.secret ? '・SECRET' : ''), 62, 96);
   x.textAlign = 'right'; x.fillStyle = '#f4f4f0'; x.font = '600 24px ' + F; x.fillText('スマホフリップ', 654, 94);
   x.textAlign = 'left'; x.fillStyle = '#ffffff';
   const fit = (txt, size, y) => { let s = size; do { x.font = '800 ' + s + 'px ' + F; s -= 2; } while (x.measureText(txt).width > 600 && s > 24); x.fillText(txt, 60, y); };
@@ -249,7 +261,7 @@ function drawBack(card, now) {
   const x = bx, F = '-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif', t = TIER[card.tier];
   x.fillStyle = '#101013'; x.fillRect(0, 0, 716, 1000);
   x.textBaseline = 'alphabetic'; x.textAlign = 'left';
-  x.fillStyle = t.col; x.font = '800 30px ' + F; x.fillText(t.label, 62, 96);
+  x.fillStyle = t.col; x.font = '800 30px ' + F; x.fillText(t.label + (card.secret ? '・SECRET' : ''), 62, 96);
   x.fillStyle = '#c9c9c2'; x.font = '600 24px ' + F; x.fillText(card.rare, 62, 134);
   x.fillStyle = '#ffffff';
   const fit = (txt, size, y) => { let s = size; do { x.font = '800 ' + s + 'px ' + F; s -= 2; } while (x.measureText(txt).width > 592 && s > 24); x.fillText(txt, 62, y); };
@@ -286,7 +298,7 @@ async function show(i) {
   } catch (e) { msg.textContent = '画像を読み込めませんでした'; return; }
   drawUi(card);
   holoV = card.tier === 'silver' ? 0 : 1; dimV = card.tier === 'silver' ? 0 : (card.dim == null ? .15 : card.dim);
-  legendT = card.tier === 'legend' ? 1 : 0; legend = legendT; hoffV = card.off || [0, 0];
+  legendT = (card.tier === 'legend' || card.tier === 'secret') ? 1 : 0; legend = legendT; hoffV = card.off || [0, 0];
   flipT = 0; flipV = 0; document.getElementById('share').classList.remove('on');
   drawBack(card, 0);
   ready = true; intro();
