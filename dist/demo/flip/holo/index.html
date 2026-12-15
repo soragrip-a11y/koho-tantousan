@@ -15,16 +15,18 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 #start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(11,11,13,.86);color:#f4f4f0;font:600 16px/1.6 -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;text-align:center;padding:24px}
 #start button{appearance:none;border:0;background:#ffd23f;color:#111;border-radius:999px;padding:15px 30px;font:700 17px/1 inherit}
 #start small{color:#9b9b94;font-weight:400;font-size:13px}
+#cnt{position:fixed;top:max(28px,calc(env(safe-area-inset-top) + 18px));left:0;right:0;text-align:center;color:#9b9b94;font:600 13px/1.4 -apple-system,"Hiragino Sans",sans-serif;pointer-events:none}
 #msg{position:fixed;top:max(10px,env(safe-area-inset-top));left:0;right:0;text-align:center;color:#9b9b94;font:12px/1.4 -apple-system,"Hiragino Sans",sans-serif;pointer-events:none}
 </style>
 </head>
 <body>
 <canvas id="gl"></canvas>
 <div id="msg"></div>
+<div id="cnt"></div>
 <div id="bar">
+  <button id="prev">＜</button>
   <button id="again">もう一度</button>
-  <button id="tGold" class="on">ゴールド</button>
-  <button id="tLegend">レジェンド</button>
+  <button id="next">＞</button>
 </div>
 <div id="start">
   <div>ホログラム見本</div>
@@ -40,7 +42,7 @@ const msg = document.getElementById('msg');
 const VS = 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}';
 const FS = `
 precision highp float;
-uniform vec2 R; uniform vec2 C; uniform vec2 T; uniform float time; uniform float legend;
+uniform vec2 R; uniform vec2 C; uniform vec2 T; uniform float time; uniform float legend; uniform float holo; uniform float dim;
 uniform float sc; uniform float rot; uniform float flash; uniform vec2 shake; uniform float burst;
 uniform sampler2D bg, mid, fg, ui;
 vec3 hsv(float h){ return clamp(abs(fract(h+vec3(0.,2./3.,1./3.))*6.-3.)-1.,0.,1.); }
@@ -75,17 +77,17 @@ void main(){
   float vg = length((f-R*.5)/R.y);
   vec3 col = mix(vec3(.075,.072,.085), vec3(.02,.02,.026), smoothstep(.1,.8,vg));
   float halo = exp(-max(sd,0.)/(C.x*.22));
-  vec3 haloC = mix(vec3(1.,.62,.12), hsv(time*.08 + atan(p.y,p.x)/6.283), legend);
+  vec3 haloC = mix(mix(vec3(.62,.72,.85), vec3(1.,.62,.12), holo), hsv(time*.08 + atan(p.y,p.x)/6.283), legend);
   col += haloC * halo * (.20 + .10*legend) * (1.-inCard);
   col *= 1. - .55*exp(-max(sd,0.)/(C.x*.07))*(1.-inCard);
 
   // art uv (art is 3:4, cover the card)
   vec2 a = q*.5; a.x *= (C.x/C.y)/.75;
-  vec2 ub = a/1.14 + .5 - T*vec2(.034,.028);
+  vec2 ub = a/mix(1.,1.14,holo) + .5 - T*vec2(.034,.028)*holo;
   vec2 um = a/1.03 + .5 - T*vec2(.007,.006);
   vec3 cb = texture2D(bg, clamp(ub,0.,1.)).rgb;
   // push the far plate back so the hero separates from it
-  cb = mix(cb, cb*vec3(.62,.66,.86), .55);
+  cb = mix(cb, cb*vec3(.62,.66,.86), dim);
   vec4 cm = texture2D(mid, um) * inb(um);
   float lumB = dot(cb, vec3(.3,.59,.11));
 
@@ -94,11 +96,11 @@ void main(){
   vec3 rb = hsv(ang*.75 + .06*sin(q.y*9. + T.x*3.));
   float st = .5 + .5*sin((q.x + q.y*.45)*46. + T.x*13. - T.y*9.);
   float foil = (.16 + .30*st) * smoothstep(.12,.75,lumB) * (1. + 1.3*legend);
-  vec3 art = cb + rb*foil*.75;
+  vec3 art = cb + rb*foil*.75*holo;
   // glitter
   float h1, h2;
   float g1 = glit(ub + 3., 150., h1), g2 = glit(ub*1.7 + 9., 150., h2);
-  float gAmt = .35 + 1.65*legend;
+  float gAmt = (.35 + 1.65*legend)*holo;
   art += (mix(vec3(1.), hsv(h1), .55)*g1 + mix(vec3(1.), hsv(h2), .55)*g2*.8) * gAmt * 1.6;
   // legend: prismatic wash across the whole plate
   art = mix(art, art*.55 + hsv(ang*.5 + time*.03)*.55, legend*.45);
@@ -117,10 +119,10 @@ void main(){
 
   // metallic frame
   float m = .5 + .5*sin((q.x*1.3 - q.y*.9)*5. + T.x*5. - T.y*4.);
-  vec3 gold = mix(vec3(.42,.27,.05), vec3(1.,.88,.46), m) + band*.5;
+  vec3 gold = mix(mix(vec3(.30,.33,.38), vec3(.95,.97,1.), m), mix(vec3(.42,.27,.05), vec3(1.,.88,.46), m), holo) + band*.5;
   vec3 prism = hsv(ang*.9 + m*.25) * .85 + band*.5;
   vec3 fr = mix(gold, prism, legend);
-  float hf; fr += glit(q*.5 + 5., 90., hf) * (.5 + legend);
+  float hf; fr += glit(q*.5 + 5., 90., hf) * (.5 + legend) * holo;
   art = mix(art, fr, frame);
 
   col = mix(col, art, inCard);
@@ -137,7 +139,7 @@ void main(){
   // name plate on top, so the trick name is never covered by debris
   vec2 uu = q*.5 + .5 - T*.003;
   vec4 cu = texture2D(ui, uu) * inb(uu) * inCard * (1.-frame);
-  col = mix(col, cu.rgb + rb*.35*smoothstep(.55,1.,dot(cu.rgb,vec3(.33)))*(.4+.6*band), cu.a);
+  col = mix(col, cu.rgb + rb*.35*holo*smoothstep(.55,1.,dot(cu.rgb,vec3(.33)))*(.4+.6*band), cu.a);
 
   col += flash;
   gl_FragColor = vec4(col, 1.);
@@ -150,7 +152,7 @@ gl.linkProgram(pr); gl.useProgram(pr);
 const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
 gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
 const la = gl.getAttribLocation(pr, 'a'); gl.enableVertexAttribArray(la); gl.vertexAttribPointer(la, 2, gl.FLOAT, false, 0, 0);
-const U = {}; ['R', 'C', 'T', 'time', 'legend', 'sc', 'rot', 'flash', 'shake', 'burst', 'bg', 'mid', 'fg', 'ui'].forEach(n => U[n] = gl.getUniformLocation(pr, n));
+const U = {}; ['R', 'C', 'T', 'time', 'legend', 'holo', 'dim', 'sc', 'rot', 'flash', 'shake', 'burst', 'bg', 'mid', 'fg', 'ui'].forEach(n => U[n] = gl.getUniformLocation(pr, n));
 
 function tex(unit, src) {
   const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t);
@@ -162,27 +164,74 @@ function tex(unit, src) {
 }
 function load(src) { return new Promise((ok, ng) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ng; i.src = src; }); }
 
-// name plate drawn once per tier into a texture
-const CARD = { name: ['トルネード', 'バックサイド720'], score: '12,480', stats: '縦持ち・水平回転　2.0回転　4.1回転/秒' };
+// cards: gold and legend have three layers (bg / mid / fg), silver is a single flat image
+const CARDS = [
+  { id: 'tornado', tier: 'gold', dim: .55, name: ['トルネード', 'バックサイド720'] },
+  { id: 'typhoon', tier: 'gold', name: ['タイフーン', 'フロントサイド1080'] },
+  { id: 'maelstrom', tier: 'gold', name: ['メイルストロム', 'バックサイド900'] },
+  { id: 'wheelspider', tier: 'gold', name: ['ホイールスパイダー', 'トリプルキックフリップ'] },
+  { id: 'jupiter', tier: 'gold', name: ['ジュピター', 'トリプルフロントフリップ'] },
+  { id: 'falcon', tier: 'gold', name: ['ファルコン', 'ダブルバックフリップ'] },
+  { id: 'flagella', tier: 'gold', name: ['フラジェラ', 'クワッドキックフリップ'] },
+  { id: 'atpsynthase', tier: 'gold', name: ['ATPシンターゼ', 'ダブルコーク1080'] },
+  { id: 'griffon', tier: 'gold', name: ['グリフォン', 'ロデオ720'] },
+  { id: 'magnetar', tier: 'gold', name: ['マグネター', 'マックツイスト'] },
+  { id: 'galaxy', tier: 'gold', name: ['ギャラクシー', 'フロントサイド1440'] },
+  { id: 'pulsar', tier: 'legend', name: ['パルサー'], fact: '知られている中で最も速く回る星' },
+  { id: 'earth', tier: 'legend', name: ['ジ・アース'], fact: '46億年、止まらず回り続けている' },
+  { id: 'whirlwind', tier: 'silver', name: ['ワールウィンド', 'フロントサイド540'] },
+  { id: 'whirlpool', tier: 'silver', name: ['ワールプール', 'バックサイド540'] },
+  { id: 'cyclone', tier: 'silver', name: ['サイクロン', 'フロントサイド720'] },
+  { id: 'spiral', tier: 'silver', name: ['スパイラル', 'コーク540'] },
+  { id: 'dolphin', tier: 'silver', name: ['ドルフィン', 'ダブルフロントフリップ'] },
+  { id: 'mapleseed', tier: 'silver', name: ['メープルシード', 'バリアルフリップ'] },
+  { id: 'tumbleweed', tier: 'silver', name: ['タンブルウィード', 'ダブルキックフリップ'] },
+  { id: 'pillbug', tier: 'silver', name: ['ピルバグ', 'ダブルヒールフリップ'] },
+  { id: 'grandma', tier: 'silver', name: ['グランマ', 'バックサイド360'] },
+  { id: 'nobody', tier: 'silver', name: ['ノーバディ', 'フロントサイド180'] },
+  { id: 'kaitenzushi', tier: 'silver', name: ['カイテンズシ', 'フロントサイド900'] },
+];
+const TIER = { silver: { label: 'SILVER', col: '#dfe6ee' }, gold: { label: 'GOLD', col: '#ffd23f' }, legend: { label: 'LEGEND', col: '#ffffff' } };
 let uiTex = null;
-function drawUi(legend) {
+function drawUi(card) {
   const c = document.createElement('canvas'); c.width = 716; c.height = 1000; const x = c.getContext('2d');
-  const F = '-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif';
+  const F = '-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif', t = TIER[card.tier];
   let g = x.createLinearGradient(0, 610, 0, 1000); g.addColorStop(0, 'rgba(8,8,10,0)'); g.addColorStop(.42, 'rgba(8,8,10,.82)'); g.addColorStop(1, 'rgba(8,8,10,.94)');
   x.fillStyle = g; x.fillRect(0, 610, 716, 390);
   g = x.createLinearGradient(0, 0, 0, 170); g.addColorStop(0, 'rgba(8,8,10,.7)'); g.addColorStop(1, 'rgba(8,8,10,0)');
   x.fillStyle = g; x.fillRect(0, 0, 716, 170);
   x.textBaseline = 'alphabetic';
-  x.fillStyle = legend ? '#ffffff' : '#ffd23f'; x.font = '800 30px ' + F; x.textAlign = 'left';
-  x.fillText(legend ? 'LEGEND' : 'GOLD', 62, 96);
+  x.fillStyle = t.col; x.font = '800 30px ' + F; x.textAlign = 'left'; x.fillText(t.label, 62, 96);
   x.textAlign = 'right'; x.fillStyle = '#f4f4f0'; x.font = '600 24px ' + F; x.fillText('スマホフリップ', 654, 94);
   x.textAlign = 'left'; x.fillStyle = '#ffffff';
-  x.font = '800 62px ' + F; x.fillText(CARD.name[0], 60, 786);
-  x.font = '800 54px ' + F; x.fillText(CARD.name[1], 60, 852);
-  x.fillStyle = legend ? '#ffffff' : '#ffd23f'; x.font = '800 44px ' + F; x.fillText(CARD.score, 60, 918);
-  x.fillStyle = '#c9c9c2'; x.font = '500 21px ' + F; x.textAlign = 'right'; x.fillText(CARD.stats, 656, 914);
+  const fit = (txt, size, y) => { let s = size; do { x.font = '800 ' + s + 'px ' + F; s -= 2; } while (x.measureText(txt).width > 600 && s > 24); x.fillText(txt, 60, y); };
+  if (card.fact) { fit(card.name[0], 84, 820); x.fillStyle = '#e6e6e0'; x.font = '600 27px ' + F; x.fillText(card.fact, 62, 872); }
+  else { fit(card.name[0], 62, 786); fit(card.name[1], 54, 852); }
+  x.fillStyle = t.col; x.font = '800 44px ' + F; x.fillText(card.score || '12,480', 60, 930);
   if (uiTex) gl.deleteTexture(uiTex);
   uiTex = tex(3, c);
+}
+const clear = document.createElement('canvas'); clear.width = clear.height = 2;
+const slots = [null, null, null];
+function put(unit, src) { if (slots[unit]) gl.deleteTexture(slots[unit]); slots[unit] = tex(unit, src); }
+let cur = 0, holoV = 1, dimV = .15, loading = 0;
+async function show(i) {
+  cur = (i + CARDS.length) % CARDS.length; const card = CARDS[cur], my = ++loading;
+  document.getElementById('cnt').textContent = (cur + 1) + ' / ' + CARDS.length;
+  try {
+    if (card.tier === 'silver') {
+      const b = await load('cards/' + card.id + '.webp'); if (my !== loading) return;
+      put(0, b); put(1, clear); put(2, clear);
+    } else {
+      const [b, m, f] = await Promise.all(['bg', 'mid', 'fg'].map(k => load('cards/' + card.id + '_' + k + '.webp'))); if (my !== loading) return;
+      put(0, b); put(1, m); put(2, f);
+    }
+    msg.textContent = '';
+  } catch (e) { msg.textContent = '画像を読み込めませんでした'; return; }
+  drawUi(card);
+  holoV = card.tier === 'silver' ? 0 : 1; dimV = card.tier === 'silver' ? 0 : (card.dim == null ? .15 : card.dim);
+  legendT = card.tier === 'legend' ? 1 : 0; legend = legendT;
+  ready = true; intro();
 }
 
 let W = 0, H = 0, C = [1, 1];
@@ -212,11 +261,11 @@ function onPtr(e) {
 }
 addEventListener('mousemove', onPtr); cv.addEventListener('touchmove', onPtr, { passive: true });
 
-let legend = 0, legendT = 0, t0 = 0, started = false;
+let legend = 0, legendT = 0, t0 = 0, started = false, ready = false;
 function intro() { t0 = performance.now(); }
 function frame(now) {
   requestAnimationFrame(frame);
-  if (!started) return;
+  if (!started || !ready) return;
   const t = (now - t0) / 1000;
   if (now - tilt.last > 2500) { tilt.tx = Math.sin(now / 1300) * .55; tilt.ty = Math.cos(now / 1700) * .45; }
   tilt.x += (tilt.tx - tilt.x) * .12; tilt.y += (tilt.ty - tilt.y) * .12;
@@ -226,20 +275,15 @@ function frame(now) {
   if (t < HIT) { const k = t / HIT; sc = .16 + .5 * k * k + 1.25 * Math.pow(k, 9); rot = (1 - k) * (1 - k) * 15; burst = .4; }
   else { const k = t - HIT; sc = 1 + .9 * Math.exp(-k * 16); flash = .95 * Math.exp(-k * 9); const a = Math.exp(-k * 7) * C[0] * .09; sx = Math.sin(k * 70) * a; sy = Math.cos(k * 57) * a; burst = .4 + .6 * (1 - Math.exp(-k * 9)); }
   gl.uniform2f(U.R, W, H); gl.uniform2f(U.C, C[0], C[1]); gl.uniform2f(U.T, tilt.x, tilt.y);
-  gl.uniform1f(U.time, now / 1000); gl.uniform1f(U.legend, legend);
+  gl.uniform1f(U.time, now / 1000); gl.uniform1f(U.legend, legend); gl.uniform1f(U.holo, holoV); gl.uniform1f(U.dim, dimV);
   gl.uniform1f(U.sc, sc); gl.uniform1f(U.rot, rot); gl.uniform1f(U.flash, flash); gl.uniform2f(U.shake, sx, sy); gl.uniform1f(U.burst, burst);
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 }
 
-async function boot() {
-  try {
-    const [b, m, f] = await Promise.all([load('tornado_bg.webp'), load('tornado_mid.webp'), load('tornado_fg.webp')]);
-    tex(0, b); tex(1, m); tex(2, f); drawUi(false);
-    gl.uniform1i(U.bg, 0); gl.uniform1i(U.mid, 1); gl.uniform1i(U.fg, 2); gl.uniform1i(U.ui, 3);
-  } catch (e) { msg.textContent = '画像を読み込めませんでした'; }
-  requestAnimationFrame(frame);
-}
-boot();
+gl.uniform1i(U.bg, 0); gl.uniform1i(U.mid, 1); gl.uniform1i(U.fg, 2); gl.uniform1i(U.ui, 3);
+const want = new URLSearchParams(location.search).get('c');
+show(Math.max(0, CARDS.findIndex(c => c.id === want)));
+requestAnimationFrame(frame);
 
 document.getElementById('go').addEventListener('click', async () => {
   try {
@@ -253,10 +297,9 @@ document.getElementById('go').addEventListener('click', async () => {
   started = true; intro();
 });
 document.getElementById('again').addEventListener('click', intro);
-const bG = document.getElementById('tGold'), bL = document.getElementById('tLegend');
-function setTier(l) { legendT = l; bG.classList.toggle('on', !l); bL.classList.toggle('on', !!l); drawUi(!!l); intro(); }
-bG.addEventListener('click', () => setTier(0)); bL.addEventListener('click', () => setTier(1));
-window.__holo = { tilt, setTier, intro, setTime: (s) => { t0 = performance.now() - s * 1000; } };
+document.getElementById('prev').addEventListener('click', () => show(cur - 1));
+document.getElementById('next').addEventListener('click', () => show(cur + 1));
+window.__holo = { tilt, show, intro, CARDS, setTime: (s) => { t0 = performance.now() - s * 1000; } };
 </script>
 </body>
 </html>
