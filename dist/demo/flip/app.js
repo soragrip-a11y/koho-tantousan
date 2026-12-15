@@ -1,8 +1,8 @@
-import { Session, CFG, partner } from './core.js?v=ac3a117';
-import { titleOf, levelOf } from './tricks.js?v=ac3a117';
-import { startViewer, VIEWER_HTML } from './holo/viewer.js?v=ac3a117';
-import { rollCard, NAMES, HINTS, DEX, TOTAL, WHITE, BLACK, SECRETS, FINAL, dailyOf, dayKey, kindOf, goldBoost, diffMul, PROMOTE, MAXMUL } from './cards.js?v=ac3a117';
-import { Face } from './face.js?v=ac3a117';
+import { Session, CFG, partner } from './core.js?v=3d30c35';
+import { titleOf, levelOf } from './tricks.js?v=3d30c35';
+import { startViewer, VIEWER_HTML } from './holo/viewer.js?v=3d30c35';
+import { rollCard, NAMES, HINTS, DEX, TOTAL, WHITE, BLACK, SECRETS, FINAL, dailyOf, dayKey, kindOf, goldBoost, diffMul, PROMOTE, MAXMUL } from './cards.js?v=3d30c35';
+import { Face } from './face.js?v=3d30c35';
 
 const PUBLIC_URL = '';            // 公開ドメインが決まったらここに入れる（空なら今開いているURL）
 const SE_FILES = {};              // 効果音は後から。例：{ ready:'se/ready.mp3', release:'se/release.mp3', catch:'se/catch.mp3', drop:'se/drop.mp3', rare:'se/rare.mp3' }
@@ -357,19 +357,47 @@ $('demoBtn').addEventListener('click', () => { // 0.44秒の滞空で縦2回転�
   $('debug').hidden = true;
 });
 
-// ---- ホームの絵：3層を傾き（センサーがなければゆっくり自動）で少しずつずらす
-const hl = { bg: $('hBg'), mid: $('hMid'), fg: $('hFg') }, ht = { x: 0, y: 0, tx: 0, ty: 0, at: 0 };
+// ---- ホームの絵：3層の奥行き。傾けると手前ほど大きく動き、何もしなくても主役はふわふわ浮く
+const hl = { scene: $('hScene'), bg: $('hBg'), mid: $('hMid'), fg: $('hFg') }, ht = { x: 0, y: 0, tx: 0, ty: 0, at: 0, b0: null, g0: null };
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-addEventListener('devicemotion', e => { const g = e.accelerationIncludingGravity; if (!g || g.x == null) return; const k = typeof DeviceMotionEvent.requestPermission === 'function' ? 1 : -1;
-  ht.tx = Math.max(-1, Math.min(1, k * g.x / 5)); ht.ty = Math.max(-1, Math.min(1, (-k * g.y - 6) / 5)); ht.at = performance.now(); });
+function homeTilt(gx, gy) {   // 角度（度）。持ち方を基準に、ゆっくり中心を合わせ直す
+  if (ht.b0 == null) { ht.b0 = gy; ht.g0 = gx; }
+  ht.b0 += (gy - ht.b0) * .01; ht.g0 += (gx - ht.g0) * .01;
+  ht.tx = Math.max(-1, Math.min(1, (gx - ht.g0) / 18)); ht.ty = Math.max(-1, Math.min(1, (gy - ht.b0) / 18)); ht.at = performance.now();
+}
+let oriSeen = 0;
+addEventListener('deviceorientation', e => { if (e.beta == null) return; oriSeen = performance.now(); homeTilt(e.gamma, e.beta); });
+addEventListener('devicemotion', e => {
+  if (performance.now() - oriSeen < 1000) return;
+  const g = e.accelerationIncludingGravity; if (!g || g.x == null) return;
+  const k = typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function' ? 1 : -1, cl = v => Math.max(-1, Math.min(1, v));
+  homeTilt(Math.asin(cl(k * g.x / 9.81)) * 57.3, Math.asin(cl(-k * g.y / 9.81)) * 57.3);
+});
+// iPhoneはセンサーの許可が要る。ホームのどこかに触れたら、その場で許可を求める（ボタン以外）
+let askedHome = false;
+async function askSensors() {
+  if (askedHome) return; askedHome = true;
+  try {
+    const pm = typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function' ? DeviceMotionEvent.requestPermission() : null;
+    const po = typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function' ? DeviceOrientationEvent.requestPermission() : null;
+    await Promise.all([pm, po].filter(Boolean).map(p => p.catch(() => 'denied')));
+  } catch (e) {}
+  $('tiltHint').textContent = '';
+}
+$('home').addEventListener('pointerdown', e => { if (!e.target.closest('button')) askSensors(); });
+if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') $('tiltHint').textContent = '画面に触れると、傾きで奥行きが動きます';
 (function homeLoop(t) {
   requestAnimationFrame(homeLoop);
-  if ($('home').hidden || reduce) return;
-  if (t - ht.at > 1500) { ht.tx = Math.sin(t / 2400) * .6; ht.ty = Math.cos(t / 3100) * .4; }
-  ht.x += (ht.tx - ht.x) * .08; ht.y += (ht.ty - ht.y) * .08;
-  const sm = innerHeight < 740 ? .62 : .74;   // 画面が低いほど主役を小さく、お題の欄にかからないように
-  const mv = (el, d, rot, sc, dy) => { el.style.transform = 'translate3d(' + (ht.x * d) + 'px,' + (ht.y * d + (dy || 0)) + 'px,0)' + (rot ? ' rotate(' + (ht.x * rot) + 'deg)' : '') + (sc ? ' scale(' + sc + ')' : ''); };
-  mv(hl.bg, -6); mv(hl.mid, 10, 2, sm, -innerHeight * .03); mv(hl.fg, 22);
+  if ($('home').hidden) return;
+  const live = t - ht.at < 1500;
+  if (!live) { ht.tx = reduce ? 0 : Math.sin(t / 2600) * .55; ht.ty = reduce ? 0 : Math.cos(t / 3400) * .35; }
+  ht.x += (ht.tx - ht.x) * .1; ht.y += (ht.ty - ht.y) * .1;
+  const k = reduce ? .5 : 1, x = ht.x * k, y = ht.y * k, sm = innerHeight < 740 ? .62 : .74;
+  const bob = reduce ? 0 : Math.sin(t / 1300) * 9, spin = reduce ? 0 : Math.sin(t / 2100) * 3, drift = reduce ? 0 : Math.sin(t / 4200) * 18;
+  hl.scene.style.transform = 'rotateY(' + (x * 6) + 'deg) rotateX(' + (-y * 5) + 'deg)';
+  hl.bg.style.transform = 'translate3d(' + (-x * 18) + 'px,' + (-y * 14) + 'px,-60px) scale(1.07)';
+  hl.mid.style.transform = 'translate3d(' + (x * 34) + 'px,' + (y * 26 + bob - innerHeight * .03) + 'px,40px) rotate(' + (x * 4 + spin) + 'deg) scale(' + sm + ')';
+  hl.fg.style.transform = 'translate3d(' + (x * 70 + drift * .4) + 'px,' + (y * 55 + drift) + 'px,90px)';
 })(0);
 
 // ---- 起動
