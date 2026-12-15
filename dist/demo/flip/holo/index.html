@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>スマホフリップ ホログラム見本</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#0b0b0d">
+<style>
+html,body{margin:0;height:100%;background:#0b0b0d;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#bar{position:fixed;left:0;right:0;bottom:max(14px,calc(env(safe-area-inset-bottom) + 8px));display:flex;gap:8px;justify-content:center;font:600 14px/1 -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif}
+#bar button{appearance:none;border:1px solid #55554f;background:rgba(17,17,17,.72);color:#f4f4f0;border-radius:999px;padding:11px 16px;font:inherit}
+#bar button.on{border-color:#ffd23f;color:#ffd23f}
+#start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(11,11,13,.86);color:#f4f4f0;font:600 16px/1.6 -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;text-align:center;padding:24px}
+#start button{appearance:none;border:0;background:#ffd23f;color:#111;border-radius:999px;padding:15px 30px;font:700 17px/1 inherit}
+#start small{color:#9b9b94;font-weight:400;font-size:13px}
+#msg{position:fixed;top:max(10px,env(safe-area-inset-top));left:0;right:0;text-align:center;color:#9b9b94;font:12px/1.4 -apple-system,"Hiragino Sans",sans-serif;pointer-events:none}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="msg"></div>
+<div id="bar">
+  <button id="again">もう一度</button>
+  <button id="tGold" class="on">ゴールド</button>
+  <button id="tLegend">レジェンド</button>
+</div>
+<div id="start">
+  <div>ホログラム見本</div>
+  <button id="go">ひらく</button>
+  <small>スマホを傾けると光と奥行きが動きます。<br>PCではマウスを動かしてください。</small>
+</div>
+<script>
+'use strict';
+const cv = document.getElementById('gl');
+const gl = cv.getContext('webgl', { antialias: false, alpha: false, premultipliedAlpha: false });
+const msg = document.getElementById('msg');
+
+const VS = 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}';
+const FS = `
+precision highp float;
+uniform vec2 R; uniform vec2 C; uniform vec2 T; uniform float time; uniform float legend;
+uniform float sc; uniform float rot; uniform float flash; uniform vec2 shake; uniform float burst;
+uniform sampler2D bg, mid, fg, ui;
+vec3 hsv(float h){ return clamp(abs(fract(h+vec3(0.,2./3.,1./3.))*6.-3.)-1.,0.,1.); }
+float hash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+float inb(vec2 u){ return step(0.,u.x)*step(u.x,1.)*step(0.,u.y)*step(u.y,1.); }
+// glitter: each cell has its own facet direction and lights up when the tilt lines up with it
+float glit(vec2 u, float n, out float hue){
+  vec2 g = floor(u*n), c = fract(u*n)-.5;
+  float h = hash(g); hue = hash(g+3.1);
+  vec2 d = vec2(hash(g+1.3),hash(g+7.7))*2.-1.;
+  float s = pow(max(0.,1.-length(d - T*1.15)*1.9),5.);
+  s *= step(.45,h) * smoothstep(.46,.08,length(c)*(1.+h));
+  return s;
+}
+void main(){
+  vec2 f = vec2(gl_FragCoord.x, R.y-gl_FragCoord.y);
+  vec2 px = f - R*.5 - shake;
+  float cr = cos(rot), sr = sin(rot);
+  px = vec2(cr*px.x + sr*px.y, -sr*px.x + cr*px.y) / sc;
+  vec2 p = px / C;
+  float w = 1. + .10*(p.x*T.x + p.y*T.y);
+  vec2 q = p / w;                    // card space, -1..1 inside the card
+  vec2 qp = q*C;
+  float rad = C.x*.075;
+  vec2 dd = abs(qp) - (C - rad);
+  float sd = length(max(dd,0.)) + min(max(dd.x,dd.y),0.) - rad;
+  float inCard = smoothstep(1.2,-1.2,sd);
+  float bw = C.x*.045;
+  float frame = inCard * smoothstep(-bw-1.2,-bw+1.2,sd);
+
+  // backdrop
+  float vg = length((f-R*.5)/R.y);
+  vec3 col = mix(vec3(.075,.072,.085), vec3(.02,.02,.026), smoothstep(.1,.8,vg));
+  float halo = exp(-max(sd,0.)/(C.x*.22));
+  vec3 haloC = mix(vec3(1.,.62,.12), hsv(time*.08 + atan(p.y,p.x)/6.283), legend);
+  col += haloC * halo * (.20 + .10*legend) * (1.-inCard);
+  col *= 1. - .55*exp(-max(sd,0.)/(C.x*.07))*(1.-inCard);
+
+  // art uv (art is 3:4, cover the card)
+  vec2 a = q*.5; a.x *= (C.x/C.y)/.75;
+  vec2 ub = a/1.14 + .5 - T*vec2(.034,.028);
+  vec2 um = a/1.03 + .5 - T*vec2(.007,.006);
+  vec3 cb = texture2D(bg, clamp(ub,0.,1.)).rgb;
+  // push the far plate back so the hero separates from it
+  cb = mix(cb, cb*vec3(.62,.66,.86), .55);
+  vec4 cm = texture2D(mid, um) * inb(um);
+  float lumB = dot(cb, vec3(.3,.59,.11));
+
+  // rainbow foil on the far plate
+  float ang = q.x*.85 + q.y*.55 + T.x*1.5 - T.y*1.1;
+  vec3 rb = hsv(ang*.75 + .06*sin(q.y*9. + T.x*3.));
+  float st = .5 + .5*sin((q.x + q.y*.45)*46. + T.x*13. - T.y*9.);
+  float foil = (.16 + .30*st) * smoothstep(.12,.75,lumB) * (1. + 1.3*legend);
+  vec3 art = cb + rb*foil*.75;
+  // glitter
+  float h1, h2;
+  float g1 = glit(ub + 3., 150., h1), g2 = glit(ub*1.7 + 9., 150., h2);
+  float gAmt = .35 + 1.65*legend;
+  art += (mix(vec3(1.), hsv(h1), .55)*g1 + mix(vec3(1.), hsv(h2), .55)*g2*.8) * gAmt * 1.6;
+  // legend: prismatic wash across the whole plate
+  art = mix(art, art*.55 + hsv(ang*.5 + time*.03)*.55, legend*.45);
+
+  // hero with a soft drop shadow on the plate
+  float shA = texture2D(mid, um + vec2(.012,.016)).a * inb(um);
+  art *= 1. - .38*shA;
+  // rim light on the hero that follows the tilt
+  float edge = cm.a * (1. - texture2D(mid, um - T*vec2(.010,.008)).a);
+  vec3 hero = cm.rgb + (vec3(1.,.8,.4) + rb*.5)*edge*.3;
+  art = mix(art, hero, cm.a);
+
+  // moving light bar
+  float band = exp(-pow((q.x*.7 + q.y - (T.x*1.7 - T.y*1.7))*2.3, 2.));
+  art += band * mix(vec3(1.,.93,.78), rb, .35) * .20;
+
+  // metallic frame
+  float m = .5 + .5*sin((q.x*1.3 - q.y*.9)*5. + T.x*5. - T.y*4.);
+  vec3 gold = mix(vec3(.42,.27,.05), vec3(1.,.88,.46), m) + band*.5;
+  vec3 prism = hsv(ang*.9 + m*.25) * .85 + band*.5;
+  vec3 fr = mix(gold, prism, legend);
+  float hf; fr += glit(q*.5 + 5., 90., hf) * (.5 + legend);
+  art = mix(art, fr, frame);
+
+  col = mix(col, art, inCard);
+
+  // near layer: bigger than the card, so the debris leaves the frame
+  vec2 af = p*.5; af.x *= (C.x/C.y)/.75;
+  vec2 uf = af/(1.52*burst) + .5 + T*vec2(.085,.07);
+  vec2 ef = smoothstep(vec2(0.),vec2(.07),uf) * smoothstep(vec2(0.),vec2(.07),1.-uf);
+  vec4 cf = texture2D(fg, uf) * inb(uf) * ef.x * ef.y;
+  float shF = texture2D(fg, uf - vec2(.014,.018)).a * inb(uf - vec2(.014,.018));
+  col *= 1. - .30*shF*(1.-cf.a);
+  col = mix(col, cf.rgb*1.05, cf.a * smoothstep(.55,1.,burst));
+
+  // name plate on top, so the trick name is never covered by debris
+  vec2 uu = q*.5 + .5 - T*.003;
+  vec4 cu = texture2D(ui, uu) * inb(uu) * inCard * (1.-frame);
+  col = mix(col, cu.rgb + rb*.35*smoothstep(.55,1.,dot(cu.rgb,vec3(.33)))*(.4+.6*band), cu.a);
+
+  col += flash;
+  gl_FragColor = vec4(col, 1.);
+}`;
+
+function sh(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) { msg.textContent = gl.getShaderInfoLog(s); console.error(gl.getShaderInfoLog(s)); } return s; }
+const pr = gl.createProgram();
+gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS));
+gl.linkProgram(pr); gl.useProgram(pr);
+const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+const la = gl.getAttribLocation(pr, 'a'); gl.enableVertexAttribArray(la); gl.vertexAttribPointer(la, 2, gl.FLOAT, false, 0, 0);
+const U = {}; ['R', 'C', 'T', 'time', 'legend', 'sc', 'rot', 'flash', 'shake', 'burst', 'bg', 'mid', 'fg', 'ui'].forEach(n => U[n] = gl.getUniformLocation(pr, n));
+
+function tex(unit, src) {
+  const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return t;
+}
+function load(src) { return new Promise((ok, ng) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ng; i.src = src; }); }
+
+// name plate drawn once per tier into a texture
+const CARD = { name: ['トルネード', 'バックサイド720'], score: '12,480', stats: '縦持ち・水平回転　2.0回転　4.1回転/秒' };
+let uiTex = null;
+function drawUi(legend) {
+  const c = document.createElement('canvas'); c.width = 716; c.height = 1000; const x = c.getContext('2d');
+  const F = '-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif';
+  let g = x.createLinearGradient(0, 610, 0, 1000); g.addColorStop(0, 'rgba(8,8,10,0)'); g.addColorStop(.42, 'rgba(8,8,10,.82)'); g.addColorStop(1, 'rgba(8,8,10,.94)');
+  x.fillStyle = g; x.fillRect(0, 610, 716, 390);
+  g = x.createLinearGradient(0, 0, 0, 170); g.addColorStop(0, 'rgba(8,8,10,.7)'); g.addColorStop(1, 'rgba(8,8,10,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 716, 170);
+  x.textBaseline = 'alphabetic';
+  x.fillStyle = legend ? '#ffffff' : '#ffd23f'; x.font = '800 30px ' + F; x.textAlign = 'left';
+  x.fillText(legend ? 'LEGEND' : 'GOLD', 62, 96);
+  x.textAlign = 'right'; x.fillStyle = '#f4f4f0'; x.font = '600 24px ' + F; x.fillText('スマホフリップ', 654, 94);
+  x.textAlign = 'left'; x.fillStyle = '#ffffff';
+  x.font = '800 62px ' + F; x.fillText(CARD.name[0], 60, 786);
+  x.font = '800 54px ' + F; x.fillText(CARD.name[1], 60, 852);
+  x.fillStyle = legend ? '#ffffff' : '#ffd23f'; x.font = '800 44px ' + F; x.fillText(CARD.score, 60, 918);
+  x.fillStyle = '#c9c9c2'; x.font = '500 21px ' + F; x.textAlign = 'right'; x.fillText(CARD.stats, 656, 914);
+  if (uiTex) gl.deleteTexture(uiTex);
+  uiTex = tex(3, c);
+}
+
+let W = 0, H = 0, C = [1, 1];
+function resize() {
+  const d = Math.min(window.devicePixelRatio || 1, 2);
+  W = Math.round(innerWidth * d); H = Math.round(innerHeight * d); cv.width = W; cv.height = H; gl.viewport(0, 0, W, H);
+  const hw = Math.min(W * .40, H * .37 * .716);
+  C = [hw, hw / .716];
+}
+addEventListener('resize', resize); resize();
+
+// tilt: sensor if available, pointer otherwise, slow idle sway when neither moves
+const tilt = { x: 0, y: 0, tx: 0, ty: 0, b0: null, g0: null, last: 0 };
+function onOri(e) {
+  if (e.beta == null || e.gamma == null) return;
+  if (tilt.b0 == null) { tilt.b0 = e.beta; tilt.g0 = e.gamma; }
+  tilt.b0 += (e.beta - tilt.b0) * .004; tilt.g0 += (e.gamma - tilt.g0) * .004;   // slowly re-centre on how the phone is held
+  tilt.tx = Math.max(-1, Math.min(1, (e.gamma - tilt.g0) / 22));
+  tilt.ty = Math.max(-1, Math.min(1, (e.beta - tilt.b0) / 22));
+  tilt.last = performance.now();
+}
+function onPtr(e) {
+  const t = e.touches ? e.touches[0] : e; if (!t) return;
+  tilt.tx = Math.max(-1, Math.min(1, (t.clientX / innerWidth - .5) * 2.2));
+  tilt.ty = Math.max(-1, Math.min(1, (t.clientY / innerHeight - .5) * 2.2));
+  tilt.last = performance.now();
+}
+addEventListener('mousemove', onPtr); cv.addEventListener('touchmove', onPtr, { passive: true });
+
+let legend = 0, legendT = 0, t0 = 0, started = false;
+function intro() { t0 = performance.now(); }
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (!started) return;
+  const t = (now - t0) / 1000;
+  if (now - tilt.last > 2500) { tilt.tx = Math.sin(now / 1300) * .55; tilt.ty = Math.cos(now / 1700) * .45; }
+  tilt.x += (tilt.tx - tilt.x) * .12; tilt.y += (tilt.ty - tilt.y) * .12;
+  legend += (legendT - legend) * .08;
+  // entrance: spins in small, slams down, debris bursts out
+  const HIT = .62; let sc = 1, rot = 0, flash = 0, sx = 0, sy = 0, burst = 1;
+  if (t < HIT) { const k = t / HIT; sc = .16 + .5 * k * k + 1.25 * Math.pow(k, 9); rot = (1 - k) * (1 - k) * 15; burst = .4; }
+  else { const k = t - HIT; sc = 1 + .9 * Math.exp(-k * 16); flash = .95 * Math.exp(-k * 9); const a = Math.exp(-k * 7) * C[0] * .09; sx = Math.sin(k * 70) * a; sy = Math.cos(k * 57) * a; burst = .4 + .6 * (1 - Math.exp(-k * 9)); }
+  gl.uniform2f(U.R, W, H); gl.uniform2f(U.C, C[0], C[1]); gl.uniform2f(U.T, tilt.x, tilt.y);
+  gl.uniform1f(U.time, now / 1000); gl.uniform1f(U.legend, legend);
+  gl.uniform1f(U.sc, sc); gl.uniform1f(U.rot, rot); gl.uniform1f(U.flash, flash); gl.uniform2f(U.shake, sx, sy); gl.uniform1f(U.burst, burst);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+
+async function boot() {
+  try {
+    const [b, m, f] = await Promise.all([load('tornado_bg.webp'), load('tornado_mid.webp'), load('tornado_fg.webp')]);
+    tex(0, b); tex(1, m); tex(2, f); drawUi(false);
+    gl.uniform1i(U.bg, 0); gl.uniform1i(U.mid, 1); gl.uniform1i(U.fg, 2); gl.uniform1i(U.ui, 3);
+  } catch (e) { msg.textContent = '画像を読み込めませんでした'; }
+  requestAnimationFrame(frame);
+}
+boot();
+
+document.getElementById('go').addEventListener('click', async () => {
+  try {
+    if (window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission) {
+      const r = await DeviceOrientationEvent.requestPermission();
+      if (r !== 'granted') msg.textContent = '傾きの許可がないので、指でなぞって動かしてください';
+    }
+  } catch (e) { msg.textContent = '傾きを使えないので、指でなぞって動かしてください'; }
+  addEventListener('deviceorientation', onOri);
+  document.getElementById('start').style.display = 'none';
+  started = true; intro();
+});
+document.getElementById('again').addEventListener('click', intro);
+const bG = document.getElementById('tGold'), bL = document.getElementById('tLegend');
+function setTier(l) { legendT = l; bG.classList.toggle('on', !l); bL.classList.toggle('on', !!l); drawUi(!!l); intro(); }
+bG.addEventListener('click', () => setTier(0)); bL.addEventListener('click', () => setTier(1));
+window.__holo = { tilt, setTier, intro, setTime: (s) => { t0 = performance.now() - s * 1000; } };
+</script>
+</body>
+</html>
