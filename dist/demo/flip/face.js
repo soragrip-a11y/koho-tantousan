@@ -1,8 +1,8 @@
-// 主人公審査員の顔：回した方向と量で歪み、少しずつ戻りきらない分が残る。投稿画像もここから作る
+// 主人公の顔：1投ごとに、回した方向と量で大きく歪む。次の投げでリセット。投稿画像もここから作る
 const N = 14;            // 歪みの網目の細かさ
-const RESID = 0.04;      // 1回転あたり残る歪み
-const KICK = 0.5;        // 1回転あたりの瞬間の歪み
-const MAX_PERM = 2.5, MAX_CUR = 4;
+const HOLD = 0.9;        // 1回転あたりの歪み（結果が出ている間そのまま残る）
+const OVER = 1.5;        // 衝撃の瞬間は HOLD の何倍まで行くか
+const MAX_CUR = 4;
 const DELAY = 250, DUR = 1400; // 止まってから衝撃が来るまで／収まるまで（ミリ秒）
 const FACE_IMG = '';      // 顔の絵が決まったらファイル名を入れる（例：'face.png'）。空なら仮の顔
 const clamp = (v, m) => Math.max(-m, Math.min(m, v));
@@ -11,8 +11,8 @@ const clamp = (v, m) => Math.max(-m, Math.min(m, v));
 export function warp(u, v, def) {
   const [a, b, c] = def;
   if (c) { const th = c * 1.2 * Math.max(0, 1 - Math.hypot(u, v) / 1.1) ** 2, cs = Math.cos(th), sn = Math.sin(th); [u, v] = [u * cs - v * sn, u * sn + v * cs]; }
-  if (a) { const s = Math.sign(a), w = (s * v + 1) / 2; v += s * Math.abs(a) * 0.22 * w * w; }
-  if (b) { const s = Math.sign(b), w = (s * u + 1) / 2; u += s * Math.abs(b) * 0.22 * w * w; }
+  if (a) { const s = Math.sign(a), w = (s * v + 1) / 2; v += s * Math.abs(a) * 0.34 * w * w; }
+  if (b) { const s = Math.sign(b), w = (s * u + 1) / 2; u += s * Math.abs(b) * 0.34 * w * w; }
   return [u, v];
 }
 
@@ -54,17 +54,18 @@ function wrap(ctx, text, maxW, maxLines) {
 export class Face {
   constructor(canvas, saved, onSettle) {
     this.cv = canvas; this.onSettle = onSettle;
-    this.perm = Array.isArray(saved) && saved.length === 3 ? saved.map(v => clamp(Number(v) || 0, MAX_PERM)) : [0, 0, 0];
+    this.perm = [0, 0, 0];
     this.cur = [...this.perm]; this.info = null; this.src = placeholder(); this.raf = 0;
     if (FACE_IMG) { const img = new Image(); img.onload = () => { this.src = img; this.draw(); }; img.src = FACE_IMG; }
   }
   setInfo(info) { this.info = info; }
-  // dir：軸ごとの符号つき回転数。dropped：落とした
-  impact(dir, dropped) {
+  reset() { cancelAnimationFrame(this.raf); this.perm = [0, 0, 0]; this.cur = [0, 0, 0]; this.info = null; this.draw(); }
+  // dir：軸ごとの符号つき回転数
+  impact(dir) {
     cancelAnimationFrame(this.raf);
-    const from = [...this.perm];
-    const target = from.map((p, i) => clamp(p + dir[i] * RESID, MAX_PERM));
-    const kick = dir.map(d => clamp(d * KICK * (dropped ? 1.6 : 1), MAX_CUR));
+    const from = [0, 0, 0];
+    const target = dir.map(d => clamp(d * HOLD, MAX_CUR));
+    const kick = target.map(v => v * (OVER - 1));
     const t0 = performance.now();
     const step = now => {
       const t = now - t0 - DELAY;
@@ -101,7 +102,7 @@ export class Face {
       ctx.fillStyle = '#f2f2f2'; ctx.font = '800 ' + S * 0.085 + 'px ' + font;
       wrap(ctx, info.name, S * 0.88, 2).forEach((l, k) => ctx.fillText(l, S * 0.06, S * (info.tierLabel ? 0.105 : 0.06) + k * S * 0.1));
       ctx.textBaseline = 'alphabetic';
-      ctx.fillStyle = '#f2f2f2'; ctx.font = '700 ' + S * 0.06 + 'px ' + font; ctx.fillText('「' + info.line + '」', S * 0.05, S * 0.9);
+      if (info.sub) { ctx.fillStyle = '#f2f2f2'; ctx.font = '700 ' + S * 0.05 + 'px ' + font; ctx.fillText(info.sub, S * 0.06, S * 0.9); }
       ctx.fillStyle = '#ffd23f'; ctx.font = '800 ' + S * 0.13 + 'px ' + font; ctx.textAlign = 'right'; ctx.fillText(String(info.score), S * 0.94, S * 0.91);
     }
     ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'right'; ctx.fillStyle = '#8a8a8a'; ctx.font = '600 ' + S * 0.035 + 'px ' + font;

@@ -1,4 +1,4 @@
-// 技名 100 種・レア度・審査員・称号
+// 技名 100 種・レア度・称号
 const AX = ['フリップ', 'ロール', 'スピン']; // 縦回転 / 横転 / 水平回転
 const DEG = ['ハーフ', '360', '540', '720', '900', '1080', '1260', 'ギガ']; // 0.5〜4回転以上
 const CORK = ['コーク', 'ダブルコーク', 'トリプルコーク', 'ギガコーク'];
@@ -74,20 +74,6 @@ export function nameTrick(r, box) {
   return { id: tier[0] + i, tier, name: pool[i], base: prefix + base };
 }
 
-// 語彙力のない審査員 3 人
-export function judges(r, tier) {
-  if (tier === 'legend') return ['帰ります', '……', '見てなかった'];
-  if (tier === 'ultra') return ['は？', 'え？', '何？'];
-  if (!r.clean && !r.hand) return ['あ', '落ちた', '布団ナイス'];
-  if (r.purity === 'pure' && r.dom === 0) return ['……', '……', '……'];
-  const s = r.score;
-  if (s < 150) return ['ふーん', 'まあ', 'うん'];
-  if (s < 400) return ['すげえ', 'おー', 'いいね'];
-  if (s < 800) return ['やば', 'すげえ', 'え、やば'];
-  if (s < 1500) return ['やばすぎ', 'は？', 'やば'];
-  return ['……', 'やば', '……'];
-}
-
 // レベルと称号
 export function levelOf(xp) { return Math.floor(Math.sqrt(xp / 2)) + 1; }
 export function titleOf(st) {
@@ -96,8 +82,9 @@ export function titleOf(st) {
   const n = Math.max(1, st.count);
   let style = 'なんでも屋';
   const axMax = Math.max(...st.axis), axI = st.axis.indexOf(axMax);
-  if (st.drops / n > 0.5) style = '布団の民';
-  else if (st.bestCombo >= 5 && st.comboThrows / n > 0.3) style = 'コンボ中毒';
+  if ((st.pita || 0) / n > 0.2) style = 'ピタの人';
+  else if (st.bestCombo >= 4 && st.comboThrows / n > 0.3) style = '階段のぼり';
+  else if ((st.floor || 0) / n > 0.5) style = '置き回し屋';
   else if (st.pure / n > 0.2) style = 'ピュアの人';
   else if (st.cork / n > 0.3) style = '捻り魔';
   else if (st.mach / n > 0.3) style = 'マッハ族';
