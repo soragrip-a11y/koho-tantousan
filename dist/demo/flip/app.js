@@ -357,6 +357,21 @@ $('demoBtn').addEventListener('click', () => { // 0.44秒の滞空で縦2回転�
   $('debug').hidden = true;
 });
 
+// ---- ホームの絵：3層を傾き（センサーがなければゆっくり自動）で少しずつずらす
+const hl = { bg: $('hBg'), mid: $('hMid'), fg: $('hFg') }, ht = { x: 0, y: 0, tx: 0, ty: 0, at: 0 };
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+addEventListener('devicemotion', e => { const g = e.accelerationIncludingGravity; if (!g || g.x == null) return; const k = typeof DeviceMotionEvent.requestPermission === 'function' ? 1 : -1;
+  ht.tx = Math.max(-1, Math.min(1, k * g.x / 5)); ht.ty = Math.max(-1, Math.min(1, (-k * g.y - 6) / 5)); ht.at = performance.now(); });
+(function homeLoop(t) {
+  requestAnimationFrame(homeLoop);
+  if ($('home').hidden || reduce) return;
+  if (t - ht.at > 1500) { ht.tx = Math.sin(t / 2400) * .6; ht.ty = Math.cos(t / 3100) * .4; }
+  ht.x += (ht.tx - ht.x) * .08; ht.y += (ht.ty - ht.y) * .08;
+  const sm = innerHeight < 740 ? .62 : .74;   // 画面が低いほど主役を小さく、お題の欄にかからないように
+  const mv = (el, d, rot, sc, dy) => { el.style.transform = 'translate3d(' + (ht.x * d) + 'px,' + (ht.y * d + (dy || 0)) + 'px,0)' + (rot ? ' rotate(' + (ht.x * rot) + 'deg)' : '') + (sc ? ' scale(' + sc + ')' : ''); };
+  mv(hl.bg, -6); mv(hl.mid, 10, 2, sm, -innerHeight * .03); mv(hl.fg, 22);
+})(0);
+
 // ---- 起動
 $('soundBtn').textContent = st.sound ? '音あり' : '音なし';
 renderWho(); renderBattle(); renderHome(); face.reset();
