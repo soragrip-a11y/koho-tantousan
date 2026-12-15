@@ -67,10 +67,13 @@ button.ghost{background:transparent;color:var(--fg);border:1px solid var(--line)
 #home .logo span{display:block;color:var(--on)}
 #home .tag{margin:0;font-weight:700;font-size:15px}
 #stage{flex:1 1 0;min-height:120px}
-#homeArt{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none}
-#homeArt img{position:absolute;left:-3%;top:-3%;width:106%;height:106%;object-fit:cover;object-position:50% 30%;will-change:transform}
+#homeArt{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;perspective:900px}
+#homeArt .scene{position:absolute;inset:-4%;transform-style:preserve-3d;will-change:transform}
+#homeArt img{position:absolute;left:-4%;top:-4%;width:108%;height:108%;object-fit:cover;object-position:50% 30%;will-change:transform}
 #homeArt #hMid{transform-origin:52% 30%}
-#homeArt #hFg{left:-12%;top:-12%;width:124%;height:124%}
+#homeArt #hFg{left:-14%;top:-14%;width:128%;height:128%}
+#tiltHint{font-size:11px;color:var(--sub);text-align:center}
+#tiltHint:empty{display:none}
 #homeArt .shade{position:absolute;inset:0;background:linear-gradient(to bottom,rgba(0,0,0,.55) 0%,rgba(0,0,0,0) 22%,rgba(0,0,0,0) 46%,rgba(0,0,0,.72) 64%,rgba(0,0,0,.9) 100%)}
 #home .logo,#home .tag{text-shadow:0 2px 12px rgba(0,0,0,.8)}
 #daily{background:rgba(17,17,17,.82)}
@@ -143,10 +146,11 @@ pre{white-space:pre-wrap;color:var(--sub);font-size:11px;margin:0;font-family:ui
 </main>
 
 <section id="home" class="overlay">
-  <div id="homeArt" aria-hidden="true"><img id="hBg" alt="" src="home/bg.webp?v=ac3a117"><img id="hMid" alt="" src="home/mid.webp?v=ac3a117"><img id="hFg" alt="" src="home/fg.webp?v=ac3a117"><div class="shade"></div></div>
+  <div id="homeArt" aria-hidden="true"><div class="scene" id="hScene"><img id="hBg" alt="" src="home/bg.webp?v=3d30c35"><img id="hMid" alt="" src="home/mid.webp?v=3d30c35"><img id="hFg" alt="" src="home/fg.webp?v=3d30c35"></div><div class="shade"></div></div>
   <div class="logo">スマホ<span>フリップ</span></div>
   <p class="tag">投げて、回して、引き当てろ。</p>
   <div id="stage" aria-hidden="true"></div>
+  <div id="tiltHint"></div>
   <div id="homeMsg"></div>
   <div id="daily"></div>
   <div id="homeStats"></div>
@@ -210,6 +214,6 @@ pre{white-space:pre-wrap;color:var(--sub);font-size:11px;margin:0;font-family:ui
   <pre id="last"></pre>
 </section>
 
-<script type="module" src="app.js?v=ac3a117"></script>
+<script type="module" src="app.js?v=3d30c35"></script>
 </body>
 </html>
