@@ -14,7 +14,9 @@ export const CFG = {
   minAirS: 0.12,       // これ未満の滞空は「ハンド」
   satRate: 1950,       // ジャイロの頭打ち付近
   maxFlightMs: 5000,
-  comboWindowMs: 3000, // キャッチから次の離陸までの猶予
+  stepWindowMs: 20000, // 段階コンボ：前の着地から次の離陸までの猶予
+  spinMaxMs: 60000,    // 置き回しの最長計測
+  floorMinRev: 1,      // 置き回しはこれ未満を無視
   heightCapM: 0.5,     // 高さの加点はここで頭打ち
   pureMax: 0.05,       // 軸ブレ率がこれ以下でピュア
   cleanMax: 0.15,      // これ以下でクリーン
@@ -35,15 +37,17 @@ export function evaluate(raw, cfg = CFG) {
   const cork = rev[order[1]] >= 1;
   const chaos = rev[order[2]] >= 0.5;
   const purity = cork || chaos ? 'none' : off <= cfg.pureMax ? 'pure' : off <= cfg.cleanMax ? 'clean' : 'none';
+  const floor = !!raw.floor;                       // 床に置いて回した
   const tLand = raw.clean ? raw.tTouch : raw.tStop;
-  const airS = Math.max(0, (tLand - raw.tRelease) / 1000);
-  const hand = airS < cfg.minAirS;
+  const airS = floor ? 0 : Math.max(0, (tLand - raw.tRelease) / 1000);
+  const hand = !floor && airS < cfg.minAirS;
   const durS = Math.max((raw.tStop - raw.t0) / 1000, 0.05);
   return {
-    rev, dir: raw.ang.map(a => a / 360), dom, n, off, totalRev, cork, chaos, purity,
+    rev, dir: raw.ang.map(a => a / 360), dirSign: Math.sign(raw.ang[dom]), dom, n, off, totalRev, cork, chaos, floor, durS,
+    purity: floor ? 'none' : purity,
     airS, hand, heightM: G * airS * airS / 8,
     peakRps: raw.peak / 360, avgRps: totalRev / durS,
-    sat: raw.sat, clean: raw.clean, official: raw.clean && !hand,
+    sat: raw.sat, clean: raw.clean, official: !hand && !floor,   // clean＝同じ指マークでのピタ。落として終わるのは普通の記録
     padStart: raw.padStart, padCatch: raw.padCatch
   };
 }
@@ -59,8 +63,9 @@ export function scoreOf(r, combo, cfg = CFG) {
     * (1 + Math.max(0, r.avgRps - 1) * 0.2)
     * pur
     * (r.cork ? 1.3 : 1)
-    * (r.clean ? 1.2 : 1)
-    * (r.clean ? comboMul : 1);
+    * (r.clean ? 1.5 : 1)          // ピタ
+    * (r.official ? comboMul : 1)
+    * (r.floor ? 0.3 : 1);         // 置き回しは回転数が稼ぎやすいので控えめ
   return Math.round(s);
 }
 
@@ -69,7 +74,7 @@ export class Session {
   constructor(cfg, hooks) {
     this.cfg = cfg; this.hooks = hooks || {};
     this.state = 'idle'; this.lastT = null; this.acc = null;
-    this.held = null; this.combo = 0; this.comboDeadline = -1; this.samples = [];
+    this.held = null; this.combo = 0; this.prev = null; this.floor = false; this.samples = [];
   }
   set(state, info) { this.state = state; if (this.hooks.onState) this.hooks.onState(state, info || {}); }
   startAcc(t) {
@@ -85,13 +90,13 @@ export class Session {
     if (this.held === pad) this.held = null;
     if (this.state === 'arming' && pad === this.armPad) this.set('idle');
     else if (this.state === 'ready' && pad === this.armPad) {
-      this.tRelease = t; this.lastTouch = null; this.launchDeadline = t + this.cfg.launchWaitMs;
+      this.floor = false; this.tRelease = t; this.lastTouch = null; this.launchDeadline = t + this.cfg.launchWaitMs;
       this.set('flight', { pad });
     } else if ((this.state === 'flight' || this.state === 'settle') && this.lastTouch && this.lastTouch.pad === pad) {
       this.lastTouch.up = t;
     }
   }
-  motion(t, rx, ry, rz, amag) {
+  motion(t, rx, ry, rz, amag, flat) {
     const c = this.cfg;
     const dt = this.lastT == null ? 0 : Math.min(Math.max((t - this.lastT) / 1000, 0), 0.05);
     this.lastT = t;
@@ -104,8 +109,12 @@ export class Session {
       if (Math.max(Math.abs(rx), Math.abs(ry), Math.abs(rz)) >= c.satRate) a.sat = true;
       if (this.samples.length < c.maxSamples) this.samples.push([Math.round(t - a.t0), Math.round(rx), Math.round(ry), Math.round(rz), amag == null ? -1 : Math.round(amag * 10) / 10]);
     };
-    if (this.state === 'arming') {
-      if (t - this.armT >= c.armMs) { this.acc = null; this.set('ready', { pad: this.armPad, combo: this.combo }); }
+    if (this.state === 'idle') { // 置き回し：平らに置いた状態で水平回転が始まったら、指マークなしで計測する
+      if (flat && Math.abs(rz) > c.startRate && Math.abs(rz) > 3 * Math.hypot(rx, ry)) {
+        this.startAcc(t); this.floor = true; this.tRelease = t; this.armPad = null; this.lastTouch = null; this.set('flight', { floor: true });
+      }
+    } else if (this.state === 'arming') {
+      if (t - this.armT >= c.armMs) { this.acc = null; this.set('ready', this.readyInfo(this.armPad)); }
     } else if (this.state === 'ready') {
       if (!this.acc) { if (w > c.startRate) this.startAcc(t); }
       else {
@@ -117,7 +126,6 @@ export class Session {
       if (!this.acc) {
         if (w > c.startRate) this.startAcc(t);
         else if (t > this.launchDeadline) { // 指を離しただけ：何も出さずに戻る
-          this.combo = 0;
           if (this.held != null) { this.armPad = this.held; this.armT = t; this.set('arming', { pad: this.held, cancelled: true }); }
           else this.set('idle', { cancelled: true });
         }
@@ -126,37 +134,43 @@ export class Session {
       integrate();
       if (w < c.endRate) { if (this.lowSince == null) this.lowSince = t; } else this.lowSince = null;
       if (this.lowSince != null && t - this.lowSince >= c.endHoldMs) { this.tStop = this.lowSince; this.set('settle'); }
-      else if (t - this.tRelease > c.maxFlightMs) { this.tStop = t; this.set('settle'); }
+      else if (t - this.tRelease > (this.floor ? c.spinMaxMs : c.maxFlightMs)) { this.tStop = t; this.set('settle'); }
     } else if (this.state === 'settle') {
       const lt = this.lastTouch;
       const inWindow = lt && lt.t >= this.tStop - c.catchBeforeMs && lt.t <= this.tStop + c.catchAfterMs;
-      if ((inWindow && lt.up == null) || t >= this.tStop + c.catchAfterMs) this.finish(t);
+      if (this.floor || (inWindow && lt.up == null) || t >= this.tStop + c.catchAfterMs) this.finish(t);
     }
   }
   finish(t) {
     const c = this.cfg, a = this.acc, lt = this.lastTouch;
-    const okPad = lt && (lt.pad === this.armPad || lt.pad === partner(this.armPad));
+    const okPad = lt && this.armPad != null && (lt.pad === this.armPad || lt.pad === partner(this.armPad));
     const clean = !!(lt && okPad && lt.up == null && lt.t >= this.tStop - c.catchBeforeMs && lt.t <= this.tStop + c.catchAfterMs);
     const raw = {
       t0: a.t0, ang: a.ang, abs: a.abs, total: a.total, peak: a.peak, sat: a.sat,
       tRelease: this.tRelease, tStop: this.tStop, tTouch: clean ? lt.t : null, clean,
-      padStart: this.armPad, padCatch: clean ? lt.pad : null
+      padStart: this.armPad, padCatch: clean ? lt.pad : null, floor: this.floor
     };
-    const samples = this.samples; this.acc = null;
-    const chained = this.combo > 0 && this.tRelease <= this.comboDeadline;
-    if (a.total / 360 < c.minRev) { // 回転が足りない：技にしない
-      this.combo = 0; this.afterFinish(t, clean, lt); return;
-    }
+    const samples = this.samples; this.acc = null; this.floor = false;
+    if (a.total / 360 < (raw.floor ? c.floorMinRev : c.minRev)) { this.afterFinish(t, clean, lt); return; } // 回転が足りない：技にしない
     const r = evaluate(raw, c);
-    this.combo = r.clean ? (chained ? this.combo + 1 : 1) : 0;
-    r.combo = this.combo; r.score = scoreOf(r, this.combo, c); r.samples = samples;
+    // 段階コンボ：同じ軸で、前の投げより半回転だけ多く回すと続く（1 → 1.5 → 2 → 2.5 …）
+    if (r.floor) r.combo = 0;
+    else if (r.hand) { this.combo = 0; this.prev = null; r.combo = 0; }
+    else {
+      const p = this.prev;
+      const stepUp = !!p && p.dom === r.dom && r.n === p.n + 0.5 && this.tRelease - p.t <= c.stepWindowMs;
+      this.combo = stepUp ? this.combo + 1 : 1; r.combo = this.combo;
+      this.prev = { dom: r.dom, n: r.n, t: this.tStop };
+    }
+    r.next = r.official ? r.n + 0.5 : null;
+    r.score = scoreOf(r, r.combo, c); r.samples = samples;
     r.timing = { catchLagMs: lt ? Math.round(lt.t - this.tStop) : null };
-    if (r.clean) this.comboDeadline = lt.t + c.comboWindowMs;
     if (this.hooks.onResult) this.hooks.onResult(r);
     this.afterFinish(t, clean, lt);
   }
+  readyInfo(pad) { return { pad, combo: this.combo, next: this.prev ? this.prev.n + 0.5 : null, nextDom: this.prev ? this.prev.dom : null }; }
   afterFinish(t, clean, lt) {
-    if (clean) { this.armPad = lt.pad; this.set('ready', { pad: lt.pad, combo: this.combo }); }
+    if (clean) { this.armPad = lt.pad; this.set('ready', this.readyInfo(lt.pad)); }
     else if (this.held != null) { this.armPad = this.held; this.armT = t; this.set('arming', { pad: this.held }); }
     else this.set('idle');
   }
