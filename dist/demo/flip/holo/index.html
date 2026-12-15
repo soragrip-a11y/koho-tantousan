@@ -30,6 +30,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
   <button id="prev">＜</button>
   <button id="again">もう一度</button>
   <button id="next">＞</button>
+  <button id="close" hidden>とじる</button>
 </div>
 <div id="start">
   <div>ホログラム見本</div>
@@ -228,9 +229,22 @@ function scoreGuess(t) {
   return Math.round(tot * 100 * 1.6 * (1 + (rps - 1) * .2) * pur * tw * (t.s ? 1.5 : 1));
 }
 // 見本の点数は難しさに比例させる（本番は実際の投げのスコアが入る）
+CARDS.forEach(c => { c.tr.sv = c.tr.dir.indexOf('バック') >= 0 ? -1 : 1; c.tr.sl = c.tr.dir.indexOf('ヒール') >= 0 ? -1 : 1; c.tr.sh = c.tr.dir.indexOf('左') >= 0 ? -1 : 1; });
 CARDS.forEach(c => { c.diff = diffOf(c.tr); c.score = (Math.round(c.diff * 42) * 10).toLocaleString('en-US'); });
 CARDS.sort((a, b) => TRANK[a.tier] - TRANK[b.tier] || a.diff - b.diff);
-const TIER = { silver: { label: 'SILVER', col: '#dfe6ee' }, gold: { label: 'GOLD', col: '#ffd23f' }, legend: { label: 'LEGEND', col: '#ffffff' }, secret: { label: 'SECRET', col: '#ffffff' } };
+const TIER = { silver: { label: 'SILVER', col: '#dfe6ee' }, gold: { label: 'GOLD', col: '#ffd23f' }, legend: { label: 'LEGEND', col: '#ffffff' }, secret: { label: 'SECRET', col: '#ffffff' }, white: { label: 'NORMAL', col: '#f4f4f0' }, black: { label: 'BLACK', col: '#b9b9b2' } };
+// ゲーム本体から開くとき（embed=1）は、その1投のカードだけを表示する
+const Q = new URLSearchParams(location.search), EMBED = Q.get('embed') === '1';
+if (EMBED) {
+  const id = Q.get('c'), num = k => Number(Q.get(k) || 0);
+  const base = CARDS.find(c => c.id === id) || { id: Q.get('tid') || 'x', tier: id === 'black' ? 'black' : 'white', desc: id === 'black' ? '手元や置き回しの記録。公式の記録にはならない。' : '投げ方で決まる、基本の技。', rare: id === 'black' ? '参考記録' : 'ノーマル', name: ['', ''] };
+  const c = Object.assign({}, base), n1 = Q.get('n1'), n2 = Q.get('n2');
+  c.name = base.fact ? [base.name[0], n2 || base.name[1]] : [n1 || base.name[0], n2 != null ? n2 : base.name[1]];
+  if (Q.has('v')) c.tr = { v: num('v'), l: num('l'), h: num('h'), dir: Q.get('dir') || '', c: num('cl'), s: num('st'), sv: num('sv') || 1, sl: num('sl') || 1, sh: num('sh') || 1, rps: num('rps') };
+  if (Q.has('sc')) c.score = Number(Q.get('sc')).toLocaleString('en-US');
+  c.isNew = Q.get('new') === '1';
+  CARDS.length = 0; CARDS.push(c);
+}
 let uiTex = null;
 function drawUi(card) {
   const c = document.createElement('canvas'); c.width = 716; c.height = 1000; const x = c.getContext('2d');
@@ -242,8 +256,9 @@ function drawUi(card) {
   x.textBaseline = 'alphabetic';
   x.fillStyle = t.col; x.font = '800 30px ' + F; x.textAlign = 'left'; x.fillText(t.label + (card.secret ? '・SECRET' : ''), 62, 96);
   x.textAlign = 'right'; x.fillStyle = '#f4f4f0'; x.font = '600 24px ' + F; x.fillText('スマホフリップ', 654, 94);
+  if (card.isNew) { x.fillStyle = '#ffd23f'; x.beginPath(); x.roundRect(60, 640, 112, 44, 22); x.fill(); x.fillStyle = '#111'; x.font = '800 26px ' + F; x.textAlign = 'center'; x.fillText('NEW', 116, 672); }
   x.textAlign = 'left'; x.fillStyle = '#ffffff';
-  const fit = (txt, size, y) => { let s = size; do { x.font = '800 ' + s + 'px ' + F; s -= 2; } while (x.measureText(txt).width > 600 && s > 24); x.fillText(txt, 60, y); };
+  const fit = (txt, size, y) => { if (!txt) return; let s = size; do { x.font = '800 ' + s + 'px ' + F; s -= 2; } while (x.measureText(txt).width > 600 && s > 24); x.fillText(txt, 60, y); };
   if (card.fact) { fit(card.name[0], 84, 820); x.fillStyle = '#e6e6e0'; x.font = '600 27px ' + F; x.fillText(card.fact, 62, 872); }
   else { fit(card.name[0], 62, 786); fit(card.name[1], 54, 852); }
   x.fillStyle = t.col; x.font = '800 44px ' + F; x.fillText(card.score || '12,480', 60, 930);
@@ -285,7 +300,7 @@ function phone3d(x, cx, cy, h, av, al, ah, ghost) {
     poly(proj(rrect(w * .2, w * .2, w * .1, -w * .24, -h * .34), nearOff)); x.fillStyle = '#f4f4f0'; x.fill();
   }
 }
-function t2col(card) { return card.tier === 'silver' ? '#dfe6ee' : '#ffd23f'; }
+function t2col(card) { return card.tier === 'silver' || card.tier === 'white' || card.tier === 'black' ? '#dfe6ee' : '#ffd23f'; }
 function drawBack(card, now) {
   const x = bx, F = '-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif', t = TIER[card.tier];
   x.fillStyle = '#101013'; x.fillRect(0, 0, 716, 1000);
@@ -300,7 +315,7 @@ function drawBack(card, now) {
   // the trick, replayed on every axis at once: spin for 1.6 s, rest, repeat
   const tr = card.tr, tot = tr.v + tr.l + tr.h, cyc = (now / 1000) % 2.6;
   const ease = (u) => 1 - Math.pow(1 - Math.min(1, Math.max(0, u)), 2.2), TAU = Math.PI * 2;
-  const sv = tr.dir.indexOf('バック') >= 0 ? -1 : 1, sl = tr.dir.indexOf('ヒール') >= 0 ? -1 : 1, sh = tr.dir.indexOf('左') >= 0 ? -1 : 1;
+  const sv = tr.sv || (tr.dir.indexOf('バック') >= 0 ? -1 : 1), sl = tr.sl || (tr.dir.indexOf('ヒール') >= 0 ? -1 : 1), sh = tr.sh || (tr.dir.indexOf('左') >= 0 ? -1 : 1);
   const at = (u) => { const e = ease(u); return [sv * e * tr.v * TAU, sl * e * tr.l * TAU, sh * e * tr.h * TAU, e]; };
   x.strokeStyle = '#2c2c31'; x.lineWidth = 2; x.beginPath(); x.roundRect(62, 432, 592, 280, 18); x.stroke();
   const k = cyc / 1.6;
@@ -313,10 +328,20 @@ function drawBack(card, now) {
   if (tags) { x.fillStyle = t2col(card); x.font = '700 24px ' + F; x.fillText(tags, 84, 506); }
   x.fillStyle = TIER[card.tier].col; x.font = '800 40px ' + F; x.textAlign = 'right'; x.fillText('×' + (cur[3] * tot).toFixed(1), 630, 694);
   const brk = [tr.v ? '縦 ' + tr.v.toFixed(1) : '', tr.l ? '横 ' + tr.l.toFixed(1) : '', tr.h ? '水平 ' + tr.h.toFixed(1) : ''].filter(Boolean).join('・');
-  const rows = [['向き', tr.dir], ['回転の内訳', brk], ['合計', tot.toFixed(1) + ' 回転'], ['最高速度', (2 + tot * .6).toFixed(1) + ' 回転/秒'], ['スコア', card.score]];
+  const rows = [['向き', tr.dir], ['回転の内訳', brk], ['合計', tot.toFixed(1) + ' 回転'], ['最高速度', (tr.rps || 2 + tot * .6).toFixed(1) + ' 回転/秒'], ['スコア', card.score]];
   rows.forEach((r, i) => { const y = 754 + i * 46; x.fillStyle = '#9b9b94'; x.font = '600 25px ' + F; x.textAlign = 'left'; x.fillText(r[0], 62, y); x.fillStyle = '#f4f4f0'; x.font = '700 27px ' + F; x.textAlign = 'right'; x.fillText(r[1], 654, y); x.strokeStyle = '#26262b'; x.lineWidth = 1; x.beginPath(); x.moveTo(62, y + 14); x.lineTo(654, y + 14); x.stroke(); });
   gl.activeTexture(gl.TEXTURE4);
   if (!backTex) backTex = tex(4, backCv); else { gl.bindTexture(gl.TEXTURE_2D, backTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, backCv); }
+}
+function plainArt(card) {
+  const c = document.createElement('canvas'); c.width = 768; c.height = 1028; const x = c.getContext('2d'), w = card.tier === 'white', t = card.tr;
+  x.fillStyle = w ? '#eeeee8' : '#131315'; x.fillRect(0, 0, 768, 1028);
+  x.strokeStyle = w ? 'rgba(17,17,17,.10)' : 'rgba(244,244,240,.10)'; x.lineWidth = 3;
+  for (let r = 90; r < 700; r += 70) { x.beginPath(); x.arc(384, 430, r, 0, 7); x.stroke(); }
+  const TAU = Math.PI * 2, k = .37;
+  if (w) { x.fillStyle = 'rgba(17,17,17,.12)'; x.beginPath(); x.ellipse(384, 700, 150, 26, 0, 0, 7); x.fill(); }
+  phone3d(x, 384, 430, 420, t.sv * k * Math.min(t.v, 1) * TAU + .25, t.sl * k * Math.min(t.l, 1) * TAU - .35, t.sh * k * Math.min(t.h, 1) * TAU + .2, 0);
+  return c;
 }
 const clear = document.createElement('canvas'); clear.width = clear.height = 2;
 const slots = [null, null, null];
@@ -326,7 +351,8 @@ async function show(i) {
   cur = (i + CARDS.length) % CARDS.length; const card = CARDS[cur], my = ++loading;
   document.getElementById('cnt').textContent = (cur + 1) + ' / ' + CARDS.length;
   try {
-    if (card.tier === 'silver') {
+    if (card.tier === 'white' || card.tier === 'black') { put(0, plainArt(card)); put(1, clear); put(2, clear); }
+    else if (card.tier === 'silver') {
       const b = await load('cards/' + card.id + '.webp'); if (my !== loading) return;
       put(0, b); put(1, clear); put(2, clear);
     } else {
@@ -336,7 +362,8 @@ async function show(i) {
     msg.textContent = '';
   } catch (e) { msg.textContent = '画像を読み込めませんでした'; return; }
   drawUi(card);
-  holoV = card.tier === 'silver' ? 0 : 1; dimV = card.tier === 'silver' ? 0 : (card.dim == null ? .15 : card.dim);
+  const flat = card.tier === 'silver' || card.tier === 'white' || card.tier === 'black';
+  holoV = flat ? 0 : 1; dimV = flat ? 0 : (card.dim == null ? .15 : card.dim);
   legendT = (card.tier === 'legend' || card.tier === 'secret') ? 1 : 0; legend = legendT; hoffV = card.off || [0, 0];
   flipT = 0; flipV = 0; document.getElementById('share').classList.remove('on');
   drawBack(card, 0);
@@ -431,6 +458,12 @@ function sendShare(blob) {
 document.getElementById('share').addEventListener('click', () => { shareReq = true; });
 document.getElementById('prev').addEventListener('click', () => show(cur - 1));
 document.getElementById('next').addEventListener('click', () => show(cur + 1));
+if (EMBED) {
+  for (const id of ['start', 'prev', 'next', 'cnt']) document.getElementById(id).style.display = 'none';
+  const cl = document.getElementById('close'); cl.hidden = false;
+  cl.addEventListener('click', () => parent.postMessage({ type: 'holo-close' }, location.origin));
+  addEventListener('deviceorientation', onOri); started = true;
+}
 window.__holo = { tilt, show, intro, CARDS, flip: (v) => { flipT = v; flipV = v; document.getElementById('share').classList.toggle('on', !!v); }, shareText, setTime: (s) => { t0 = performance.now() - s * 1000; } };
 </script>
 </body>
