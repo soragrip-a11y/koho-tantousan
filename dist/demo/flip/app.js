@@ -1,5 +1,6 @@
 import { Session, CFG, partner } from './core.js';
 import { titleOf, levelOf } from './tricks.js';
+import { startViewer, VIEWER_HTML } from './holo/viewer.js';
 import { rollCard, NAMES, HINTS, DEX, TOTAL, WHITE, BLACK, SECRETS, FINAL } from './cards.js';
 import { Face } from './face.js';
 
@@ -76,11 +77,14 @@ $('xBtn').addEventListener('click', e => { // 画像を添付して共有。使�
 
 // ---- カード表示（ホロの画面を重ねて開く）と図鑑
 let lastView = null;
+let stopViewer = null;
+function closeCard() { if (stopViewer) { stopViewer(); stopViewer = null; } $('cardView').hidden = true; $('cardView').textContent = ''; }
 function openCard(v) {
+  closeCard();
   const q = new URLSearchParams({ embed: 1 }); for (const k in v) q.set(k, v[k]);
-  $('cardFrame').src = 'holo/index.html?' + q.toString(); $('cardView').hidden = false;
+  const el = $('cardView'); el.innerHTML = VIEWER_HTML; el.hidden = false;
+  try { stopViewer = startViewer(el, q, 'holo/', closeCard); } catch (e) { closeCard(); fail('カードを表示できませんでした'); }
 }
-addEventListener('message', e => { if (e.origin === location.origin && e.data && e.data.type === 'holo-close') { $('cardView').hidden = true; $('cardFrame').src = 'about:blank'; } });
 const owned = () => Object.keys(st.cards).length;
 function renderHome() {
   $('homeStats').innerHTML = '<div><b>' + owned() + '<small> / ' + TOTAL + '</small></b><small>カード</small></div><div><b>' + (st.best ? st.best.score : 0) + '</b><small>ベスト</small></div><div><b>' + st.count + '</b><small>投げた回数</small></div>';
