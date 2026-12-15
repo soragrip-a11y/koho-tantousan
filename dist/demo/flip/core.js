@@ -17,6 +17,10 @@ export const CFG = {
   stepWindowMs: 20000, // 段階コンボ：前の着地から次の離陸までの猶予
   spinMaxMs: 60000,    // 置き回しの最長計測
   floorMinRev: 1,      // 置き回しはこれ未満を無視
+  landGuardMs: 100,    // 離してからこの間は着地判定をしない
+  landBase: 8,         // 着地とみなす加速度（m/s²）。回転中は遠心力ぶん landK×角速度² を上乗せ
+  landK: 0.04,
+  landJerk: 60000,     // 着地とみなす角速度の急変（度/秒²）
   heightCapM: 0.5,     // 高さの加点はここで頭打ち
   pureMax: 0.05,       // 軸ブレ率がこれ以下でピュア
   cleanMax: 0.15,      // これ以下でクリーン
@@ -90,7 +94,7 @@ export class Session {
     if (this.held === pad) this.held = null;
     if (this.state === 'arming' && pad === this.armPad) this.set('idle');
     else if (this.state === 'ready' && pad === this.armPad) {
-      this.floor = false; this.tRelease = t; this.lastTouch = null; this.launchDeadline = t + this.cfg.launchWaitMs;
+      this.floor = false; this.pw = null; this.landed = false; this.tRelease = t; this.lastTouch = null; this.launchDeadline = t + this.cfg.launchWaitMs;
       this.set('flight', { pad });
     } else if ((this.state === 'flight' || this.state === 'settle') && this.lastTouch && this.lastTouch.pad === pad) {
       this.lastTouch.up = t;
@@ -132,6 +136,13 @@ export class Session {
         }
         return;
       }
+      // 着地：衝撃（加速度の跳ね）か、回転の急変で検知。着地後の転がりは回転にも滞空にも数えない
+      if (!this.floor && t - this.tRelease > c.landGuardMs) {
+        const wr = w * Math.PI / 180, pw = this.pw;
+        const hit = (amag != null && amag > c.landBase + c.landK * wr * wr) || (pw && dt > 0 && Math.hypot(rx - pw[0], ry - pw[1], rz - pw[2]) / dt > c.landJerk);
+        if (hit) { this.pw = null; this.tStop = t; this.landed = true; this.set('settle'); return; }
+      }
+      this.pw = [rx, ry, rz];
       integrate();
       if (w < c.endRate) { if (this.lowSince == null) this.lowSince = t; } else this.lowSince = null;
       if (this.lowSince != null && t - this.lowSince >= c.endHoldMs) { this.tStop = this.lowSince; this.set('settle'); }
