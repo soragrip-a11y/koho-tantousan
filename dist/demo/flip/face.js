@@ -83,7 +83,7 @@ export class Face {
       wrap(ctx, i.name, S * 0.86, 2).forEach((l, k) => ctx.fillText(l, S * 0.07, y + k * S * 0.12));
       this.figure(ctx, S * 0.7, S * 0.6, S * 0.36, 1);
       ctx.textBaseline = 'alphabetic';
-      ctx.fillStyle = C.on; ctx.font = '800 ' + S * 0.2 + 'px ' + FONT; ctx.fillText(String(i.score), S * 0.065, S * 0.78);
+      ctx.fillStyle = C.on; ctx.font = '800 ' + S * 0.2 + 'px ' + FONT; ctx.fillText(String(i.score) + '点', S * 0.065, S * 0.78);
       ctx.fillStyle = C.fg; ctx.font = '700 ' + S * 0.04 + 'px ' + FONT;
       (i.lines || []).forEach((l, k) => ctx.fillText(l, S * 0.07, S * 0.85 + k * S * 0.055));
     }
