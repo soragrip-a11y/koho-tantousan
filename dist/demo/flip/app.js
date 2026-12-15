@@ -1,8 +1,8 @@
-import { Session, CFG, partner } from './core.js?v=3d30c35';
-import { titleOf, levelOf } from './tricks.js?v=3d30c35';
-import { startViewer, VIEWER_HTML } from './holo/viewer.js?v=3d30c35';
-import { rollCard, NAMES, HINTS, DEX, TOTAL, WHITE, BLACK, SECRETS, FINAL, dailyOf, dayKey, kindOf, goldBoost, diffMul, PROMOTE, MAXMUL } from './cards.js?v=3d30c35';
-import { Face } from './face.js?v=3d30c35';
+import { Session, CFG, partner } from './core.js?v=66c23b1';
+import { titleOf, levelOf } from './tricks.js?v=66c23b1';
+import { startViewer, VIEWER_HTML } from './holo/viewer.js?v=66c23b1';
+import { rollCard, NAMES, HINTS, DEX, TOTAL, WHITE, BLACK, SECRETS, FINAL, dailyOf, dayKey, kindOf, goldBoost, diffMul, PROMOTE, MAXMUL } from './cards.js?v=66c23b1';
+import { Face } from './face.js?v=66c23b1';
 
 const PUBLIC_URL = '';            // 公開ドメインが決まったらここに入れる（空なら今開いているURL）
 const SE_FILES = {};              // 効果音は後から。例：{ ready:'se/ready.mp3', release:'se/release.mp3', catch:'se/catch.mp3', drop:'se/drop.mp3', rare:'se/rare.mp3' }
@@ -272,6 +272,8 @@ document.addEventListener('touchstart', e => {
   }
   // センサー許可前はタップを通す（許可ダイアログを出すため）。許可後は指マークと計測中のタッチを全部こちらで受ける
   if (motionOn && (hit || session.state !== 'idle')) e.preventDefault();
+  // 画面の左右の端から指が入ると、Safariが「戻る」スワイプとして別ページへ飛ぶ。遊び中は端の操作を止める
+  else for (const tc of e.changedTouches) if (tc.clientX < 28 || tc.clientX > innerWidth - 28) { e.preventDefault(); break; }
 }, { passive: false });
 function end(e) {
   for (const tc of e.changedTouches) {
@@ -284,6 +286,13 @@ document.addEventListener('touchend', end, { passive: false });
 document.addEventListener('touchcancel', end, { passive: false });
 document.addEventListener('touchmove', e => { if (!overlayOpen()) e.preventDefault(); }, { passive: false });
 document.addEventListener('contextmenu', e => e.preventDefault());
+// それでも「戻る」が起きたら、ページは離れずにホームへ戻す（履歴に1段だけ足場を置く）
+history.pushState({ flip: 1 }, '');
+addEventListener('popstate', () => {
+  history.pushState({ flip: 1 }, '');
+  for (const id of ['intro', 'dex', 'battleEnd', 'debug']) $(id).hidden = true;
+  closeCard(); renderHome(); $('home').hidden = false;
+});
 
 function onMotion(e) {
   const rr = e.rotationRate, ag = e.accelerationIncludingGravity;
@@ -386,6 +395,11 @@ async function askSensors() {
 }
 $('home').addEventListener('pointerdown', e => { if (!e.target.closest('button')) askSensors(); });
 if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') $('tiltHint').textContent = '画面に触れると、傾きで奥行きが動きます';
+// ブラウザのままだと指がはみ出したときに画面が飛ぶ。ホーム画面に追加すれば、アドレス欄も戻るスワイプも無い全画面になる
+const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches;
+if (!standalone) $('pwaHint').innerHTML = /iPhone|iPad|iPod/.test(navigator.userAgent)
+  ? '<b>おすすめ：</b>共有ボタン →「ホーム画面に追加」で、アプリのように全画面で遊べます（指がはみ出しても飛びません）'
+  : '<b>おすすめ：</b>メニュー →「ホーム画面に追加」で、アプリのように全画面で遊べます';
 (function homeLoop(t) {
   requestAnimationFrame(homeLoop);
   if ($('home').hidden) return;
