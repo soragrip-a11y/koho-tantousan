@@ -57,7 +57,7 @@ function onState(state, info) {
   }
   $('state').classList.remove('err');
   $('state').textContent = STATE_TEXT[state] + (state === 'ready' && info.next != null ? '（次は' + AXN[info.nextDom] + info.next + '回転でコンボ' + (info.combo + 1) + '）' : '');
-  if (state === 'flight') face.reset('glance');
+  if (state === 'flight') { face.reset('glance'); for (const id of ['name', 'tier', 'score', 'stats', 'flags']) $(id).textContent = ''; $('xBtn').hidden = true; }
   else if ((state === 'arming' || state === 'ready') && Date.now() - lastResultAt > 2500) face.reset('glance');
   else if (state === 'idle' && Date.now() - lastResultAt > 2500) face.reset(restExpr());
   if (state === 'ready') se('ready');
