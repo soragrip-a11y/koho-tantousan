@@ -8,8 +8,8 @@ export const CFG = {
   endHoldMs: 100,      // endRate 未満がこれだけ続いたら着地
   spinUpResetMs: 150,  // レディ中に回転が止まったら積算をやり直す
   launchWaitMs: 350,   // 指を離してから回転が来るのを待つ時間
-  catchBeforeMs: 300,  // 着地よりこれだけ前までのタッチをキャッチとみなす
-  catchAfterMs: 200,   // 着地からこの時間以内のタッチをキャッチとみなす（布団落とし対策）
+  catchBeforeMs: 450,  // 着地よりこれだけ前までのタッチをキャッチとみなす
+  catchAfterMs: 350,   // 着地からこの時間以内のタッチをキャッチとみなす（布団落とし対策）
   minRev: 0.4,         // これ未満は技にしない
   minAirS: 0.12,       // これ未満の滞空は「ハンド」
   satRate: 1950,       // ジャイロの頭打ち付近

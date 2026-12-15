@@ -19,16 +19,15 @@
 html,body{height:100%;margin:0;overflow:hidden}
 body{position:fixed;inset:0;background:var(--bg);color:var(--fg);font-family:"Hiragino Sans","Noto Sans JP",sans-serif;line-height:1.4;
   -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none;overscroll-behavior:none}
-.pad{position:fixed;width:84px;height:88px;border:2px dashed var(--line);border-radius:42px 42px 34px 34px;z-index:2}
-.pad.side{width:60px;height:96px;border-radius:30px}
-.pad.on{border:2px solid var(--on);background:rgba(255,210,63,.2)}
+/* 指を置く場所：画面の上・下・左・右、それぞれ2割の帯 */
+.pad{position:fixed;border:2px dashed var(--line);border-radius:18px;z-index:2;display:grid;place-items:center;color:var(--line);font-size:11px;font-weight:700;pointer-events:none}
+.pad.on{border:2px solid var(--on);background:rgba(255,210,63,.2);color:var(--on)}
 .pad.target{border-color:var(--on)}
-.p0,.p1,.p2{top:var(--pt)}
-.p4,.p5,.p6{bottom:var(--pb);transform:rotate(180deg)}
-.p0,.p6{left:14px}.p2,.p4{right:14px}
-.p1,.p5{left:calc(50% - 42px)}
-.p3{right:6px;top:calc(50% - 48px)}.p7{left:6px;top:calc(50% - 48px)}
-#center{position:fixed;left:76px;right:76px;top:calc(var(--pt) + 98px);bottom:calc(var(--pb) + 98px);display:flex;flex-direction:column;gap:4px;font-size:13px;z-index:1;overflow:hidden}
+.zt{left:6px;right:6px;top:6px;height:calc(20% - 9px)}
+.zb{left:6px;right:6px;bottom:6px;height:calc(20% - 9px)}
+.zl{left:6px;width:calc(20% - 9px);top:calc(20% + 3px);bottom:calc(20% + 3px);writing-mode:vertical-rl}
+.zr{right:6px;width:calc(20% - 9px);top:calc(20% + 3px);bottom:calc(20% + 3px);writing-mode:vertical-rl}
+#center{position:fixed;left:calc(20% + 5px);right:calc(20% + 5px);top:calc(20% + 5px);bottom:calc(20% + 5px);display:flex;flex-direction:column;gap:3px;font-size:13px;z-index:1;overflow:hidden}
 #center>*{flex:none}
 body.flying #center{visibility:hidden}
 body.flying .pad{opacity:.5}
@@ -37,9 +36,9 @@ body.flying .pad{opacity:.5}
 #state.err{color:var(--warn);font-size:13px}
 #tier{color:var(--bg);background:var(--on);font-weight:800;font-size:11px;padding:1px 6px;align-self:flex-start}
 #tier:empty{display:none}
-#name{font-size:24px;font-weight:800;line-height:1.15;overflow-wrap:anywhere}
-#faceCv{flex:1 1 0!important;min-height:0;max-height:230px;aspect-ratio:1;align-self:center;display:block}
-#score{font-size:44px;font-weight:800;color:var(--on);font-variant-numeric:tabular-nums;line-height:1}
+#name{font-size:20px;font-weight:800;line-height:1.15;overflow-wrap:anywhere}
+#faceCv{flex:1 1 0!important;min-height:0;max-height:170px;object-fit:contain;aspect-ratio:1;align-self:center;display:block}
+#score{font-size:36px;font-weight:800;color:var(--on);font-variant-numeric:tabular-nums;line-height:1}
 #score:empty{display:none}
 #stats{font-size:11px;color:var(--fg);line-height:1.35}
 #flags{font-size:11px;color:var(--warn)}
@@ -113,15 +112,12 @@ pre{white-space:pre-wrap;color:var(--sub);font-size:11px;margin:0;font-family:ui
 </style>
 </head>
 <body>
-<div class="pad p0" data-pad="0"></div><div class="pad p1" data-pad="1"></div><div class="pad p2" data-pad="2"></div>
-<div class="pad side p3" data-pad="3"></div>
-<div class="pad p4" data-pad="4"></div><div class="pad p5" data-pad="5"></div><div class="pad p6" data-pad="6"></div>
-<div class="pad side p7" data-pad="7"></div>
+<div class="pad zt" data-pad="1">親指</div><div class="pad zr" data-pad="3">親指</div><div class="pad zb" data-pad="5">親指</div><div class="pad zl" data-pad="7">親指</div>
 
 <main id="center">
   <div id="who"></div>
   <div id="goal"></div>
-  <div id="state">指マークに親指を置く</div>
+  <div id="state">帯に親指を置く</div>
   <div id="tier"></div>
   <div id="name"></div>
   <canvas id="faceCv"></canvas>
@@ -171,9 +167,9 @@ pre{white-space:pre-wrap;color:var(--sub);font-size:11px;margin:0;font-family:ui
   <h2>スマホ<span>フリップ</span></h2>
   <p style="margin:0;font-weight:700">スマホを投げて回す。回転数とスピードで技が決まる。</p>
   <ol>
-    <li>指マークに親指を置く</li>
+    <li>画面の上・下・左・右、どれかの帯に親指を置く</li>
     <li>回しながら投げて、指を離す</li>
-    <li>布団に落とす。同じ指マークで取れたら「ピタ」</li>
+    <li>布団に落とす。同じ帯（か反対側の帯）で取れたら「ピタ」</li>
     <li>半回転ずつ増やすとコンボ</li>
     <li>投げるたびにカードが1枚出る。難しい技ほど、いいカードが出やすい</li>
   </ol>
