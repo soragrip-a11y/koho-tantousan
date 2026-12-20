@@ -46,12 +46,13 @@ test('contract fields expose their quantity, shooting, and period explanations',
   const hint=document.querySelector('#'+id).getAttribute('aria-describedby');assert.ok(hint,id);assert.ok(document.getElementById(hint),hint);
  }
 });
-test('homepage identifies the maker, shows both faces and offers consultation routes',()=>{
+test('homepage identifies the maker, shows only the 広報担当さん face and offers consultation routes',()=>{
  const {document}=parseHTML(read('index.html'));
  assert.match(document.body.textContent,/須永空和/);
  assert.match(document.querySelector('#world-a h1').textContent,/広報担当さん/);
- assert.match(document.querySelector('#world-b h1').textContent,/AI千葉PR大使/);
- assert.deepEqual([...document.querySelectorAll('.switch [data-go]')].map(b=>b.getAttribute('data-go')),['a','b']);
+ assert.equal(document.querySelector('#world-b'),null);
+ assert.equal(document.querySelectorAll('.switch,[data-go]').length,0);
+ assert.doesNotMatch(document.body.textContent,/AI千葉PR大使|AI CM/);
  const hrefs=[...document.querySelectorAll('a[href]')].map(a=>a.getAttribute('href'));
  for(const h of ['works.html','blog.html','privacy.html','mailto:sora.grip@gmail.com','https://line.me/R/ti/p/%40699bksee'])assert.ok(hrefs.includes(h),h);
  assert.ok(document.querySelectorAll('[data-consult]').length>=4);
@@ -69,8 +70,7 @@ test('all local website links, assets and fragment targets exist',()=>{
 
 test('general audience leads on the homepage, and the political guide stays reachable from the site',()=>{
  const {document}=parseHTML(read('index.html'));
- const a=document.querySelector('#world-a'),b=document.querySelector('#world-b');
- assert.ok(a.compareDocumentPosition(b)&4,'広報担当さんの面が先');
+ const a=document.querySelector('#world-a');
  assert.match(a.querySelector('.k-hero').textContent,/お店/);
  assert.ok(existsSync(new URL('../dist/political-guide.html',import.meta.url)));
  const others=readdirSync(new URL('../dist/',import.meta.url)).filter(x=>x.endsWith('.html')&&x!=='index.html'&&x!=='political-guide.html');
@@ -98,17 +98,13 @@ test('genuine works stay on the works page, and the homepage shows only confirme
  assert.ok(document.querySelector('#koho-plans [data-consult="a"]'));
  assert.doesNotMatch(plans,/制作枠|繰越|最低2か月|翌々月末|毎月、ショート1本または撮影1回が無料/);
  for(const old of ['pricing.html','one-off.html','contract.html','terms.html','contact.html'])assert.equal(document.querySelector(`a[href^="${old}"]`),null,old);
- const ai=document.querySelector('#world-b').textContent;
- assert.doesNotMatch(ai,/55,000|88,000|132,000|165,000|月額パック|10,000|先着/);
- assert.match(document.querySelector('#ai-price').textContent,/33,000/);
+ assert.equal(document.querySelector('#ai-price'),null);
  assert.doesNotMatch(document.body.textContent,/月額スタンダード|80,000|120,000/);
 });
 test('homepage keeps legacy anchors and labels placeholder media honestly',()=>{
  const {document}=parseHTML(read('index.html'));
  assert.ok(document.getElementById('service'),'index.html#service（名刺・下層ページからのリンク先）');
  assert.equal(document.querySelector('meta[name="robots"][content*="noindex"]'),null);
- const badges=[...document.querySelectorAll('#world-b .fbadge,#world-b .badge,#world-b .tagf')];assert.ok(badges.length>=4);
- for(const b of badges)assert.match(b.textContent,/演出案|演出デモ|素材/);
  const videos=[['wide','eVAUjYSfPJM'],['tall','DnwxlmDEyCg']];
  for(const [shape,id] of videos){
   const frame=document.querySelector('#koho-sample .k-frame.'+shape);assert.ok(frame);
